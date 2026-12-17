@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>f-router-v2 라우팅 설명서</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: 한 장 설명서. 요약 한 줄, 흐름도, 세 모델, 왜 이렇게 나누었나, 판정기 학습 자료, 결과와 한계 */
+:root{
+  --bg:#f4f6f7; --panel:#ffffff; --ink:#172026; --muted:#56636d; --line:#d9e0e4;
+  --accent:#d9480f; --gem:#1c7ed6; --code:#2b8a3e; --sol:#ae3ec9;
+  --display:"Space Grotesk","IBM Plex Sans KR",system-ui,sans-serif;
+  --body:"IBM Plex Sans KR",system-ui,-apple-system,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#10161a; --panel:#172027; --ink:#e6ecef; --muted:#97a5ae; --line:#28343c;
+  --accent:#ff8a4c; --gem:#5aa9f0; --code:#69db7c; --sol:#d68df0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#10161a; --panel:#172027; --ink:#e6ecef; --muted:#97a5ae; --line:#28343c;
+  --accent:#ff8a4c; --gem:#5aa9f0; --code:#69db7c; --sol:#d68df0; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.65}
+.wrap{max-width:920px;margin:0 auto;padding-block:32px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:36px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+h1{font-size:clamp(26px,4vw,34px)}
+h2{font-size:20px}
+h3{font-size:16px}
+p{margin:0;max-width:68ch}
+section{display:flex;flex-direction:column;gap:14px;min-width:0}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.lead{font-size:18px;line-height:1.6;max-width:62ch}
+.lead b{color:var(--accent)}
+.note{font-size:13px;color:var(--muted)}
+.flow{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px;overflow-x:auto}
+.flow svg{display:block;min-width:640px;width:100%;height:auto}
+.flow text{font-family:var(--body);font-size:13px;fill:var(--ink)}
+.flow .sm{font-size:11.5px;fill:var(--muted)}
+.flow .box{fill:var(--bg);stroke:var(--line);stroke-width:1.5}
+.flow .q{fill:var(--panel);stroke:var(--muted);stroke-width:1.5}
+.flow .edge{stroke:var(--muted);stroke-width:1.5;fill:none}
+.flow .yes{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+.models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.m{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.m .share{font-family:var(--display);font-size:28px;font-variant-numeric:tabular-nums}
+.m .share small{font-family:var(--body);font-size:13px;color:var(--muted);font-weight:400}
+.m dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.m dt{color:var(--muted)} .m dd{margin:0}
+@media (max-width:700px){.models{grid-template-columns:1fr}}
+.why{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
+.why div{display:flex;flex-direction:column;gap:4px}
+@media (max-width:640px){.why{grid-template-columns:1fr}}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--muted);font-weight:500}
+td.n,th.n{text-align:right}
+tr:last-child td{border-bottom:0}
+.facts{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:14px}
+.facts b{font-family:var(--display);font-size:20px;margin-right:4px}
+footer{font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:10px">
+  <div class="eyebrow">RouterArena 제출 · f-router-v2 · 2026-11-23</div>
+  <h1>f-router-v2 라우팅 설명서</h1>
+  <p class="lead">질문이 오면 작은 모델이 <b>어떤 종류의 일인지만</b> 판정합니다. 답은 미리 써 보지 않습니다. 판정 결과에 따라 정해진 규칙 네 줄로 세 모델 가운데 하나를 고릅니다.</p>
+</header>
+
+<section>
+  <h2>흐름도</h2>
+  <div class="flow">
+  <svg viewBox="0 0 860 470" role="img" aria-label="질문이 판정기를 거쳐 세 모델 가운데 하나로 가는 흐름도">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+    <!-- 1 질문 -->
+    <rect class="box" x="20" y="20" width="200" height="56" rx="8"/>
+    <text x="120" y="44" text-anchor="middle">질문 하나</text>
+    <text class="sm" x="120" y="63" text-anchor="middle">2,000 토큰 넘으면 앞 1,500 + 뒤 500</text>
+    <!-- 2 판정기 -->
+    <rect class="box" x="20" y="116" width="200" height="72" rx="8"/>
+    <text x="120" y="142" text-anchor="middle">Qwen3-1.7B 가 한 번 읽음</text>
+    <text class="sm" x="120" y="160" text-anchor="middle">답을 쓰지 않고 속 상태만 뽑음</text>
+    <text class="sm" x="120" y="176" text-anchor="middle">직접 돌림(로컬)</text>
+    <!-- 3 라벨 -->
+    <rect class="box" x="20" y="228" width="200" height="86" rx="8"/>
+    <text x="120" y="252" text-anchor="middle">작은 판정기 셋</text>
+    <text class="sm" x="120" y="272" text-anchor="middle">종류: 코딩 / 번역 / 그 외</text>
+    <text class="sm" x="120" y="288" text-anchor="middle">여러 단계 추론이 필요한가</text>
+    <text class="sm" x="120" y="304" text-anchor="middle">그 추론이 깊은가 + 확신 p</text>
+    <path class="edge" d="M120,76 V116" marker-end="url(#ar)"/>
+    <path class="edge" d="M120,188 V228" marker-end="url(#ar)"/>
+    <path class="edge" d="M220,271 H280 V48 H310" marker-end="url(#ar)"/>
+    <!-- 규칙 -->
+    <rect class="q" x="310" y="22" width="220" height="52" rx="26"/>
+    <text x="420" y="53" text-anchor="middle">① 코딩인가?</text>
+    <rect class="q" x="310" y="122" width="220" height="52" rx="26"/>
+    <text x="420" y="153" text-anchor="middle">② 번역인가?</text>
+    <rect class="q" x="310" y="222" width="220" height="68" rx="26"/>
+    <text x="420" y="248" text-anchor="middle">③ 그 외이고 깊은 추론이며</text>
+    <text x="420" y="268" text-anchor="middle">확신 p ≥ 0.99872 인가?</text>
+    <rect class="q" x="310" y="338" width="220" height="52" rx="26"/>
+    <text x="420" y="369" text-anchor="middle">④ 나머지 전부</text>
+    <path class="edge" d="M420,74 V122" marker-end="url(#ar)"/><text class="yes" x="428" y="102">아니오</text>
+    <path class="edge" d="M420,174 V222" marker-end="url(#ar)"/><text class="yes" x="428" y="202">아니오</text>
+    <path class="edge" d="M420,290 V338" marker-end="url(#ar)"/><text class="yes" x="428" y="318">아니오</text>
+    <!-- 모델 -->
+    <rect x="620" y="22" width="220" height="56" rx="8" style="fill:var(--panel);stroke:var(--code);stroke-width:2"/>
+    <text x="730" y="46" text-anchor="middle">Qwen3-Coder-Next</text>
+    <text class="sm" x="730" y="65" text-anchor="middle">코딩 전용 · 379문항(4.5%)</text>
+    <rect x="620" y="140" width="220" height="56" rx="8" style="fill:var(--panel);stroke:var(--gem);stroke-width:2"/>
+    <text x="730" y="164" text-anchor="middle">Gemini 3.8 Flash</text>
+    <text class="sm" x="730" y="183" text-anchor="middle">기본 모델 · 8,004문항(95.3%)</text>
+    <rect x="620" y="232" width="220" height="56" rx="8" style="fill:var(--panel);stroke:var(--sol);stroke-width:2"/>
+    <text x="730" y="256" text-anchor="middle">GPT-6.1 Sol</text>
+    <text class="sm" x="730" y="275" text-anchor="middle">어려운 것만 · 17문항(0.2%)</text>
+    <path class="edge" d="M530,48 H620" marker-end="url(#ar)"/><text class="yes" x="560" y="42">예</text>
+    <path class="edge" d="M530,148 H575 V160 H620" marker-end="url(#ar)"/><text class="yes" x="545" y="142">예</text>
+    <path class="edge" d="M530,256 H575 V260 H620" marker-end="url(#ar)"/><text class="yes" x="545" y="250">예</text>
+    <path class="edge" d="M530,364 H595 V182 H620" marker-end="url(#ar)"/>
+    <text class="sm" x="20" y="440">문항 수는 RouterArena full 8,400문항에서 실제로 보낸 수입니다.</text>
+  </svg>
+  </div>
+  <p class="note">규칙은 위에서부터 차례로 봅니다. 처음 맞는 줄에서 멈춥니다. 번역은 따로 판정하지만 이 판에서는 기본 모델로 보냅니다.</p>
+</section>
+
+<section>
+  <h2>세 모델</h2>
+  <div class="models">
+    <div class="m" style="--c:var(--gem)">
+      <h3>Gemini 3.8 Flash</h3>
+      <div class="share">95.3% <small>8,004 / 8,400</small></div>
+      <dl><dt>역할</dt><dd>기본. 코딩과 아주 어려운 것 말고 전부</dd><dt>설정</dt><dd>추론 low, 최대 16,000 토큰</dd></dl>
+    </div>
+    <div class="m" style="--c:var(--code)">
+      <h3>Qwen3-Coder-Next</h3>
+      <div class="share">4.5% <small>379 / 8,400</small></div>
+      <dl><dt>역할</dt><dd>코드를 쓰는 문제</dd><dt>설정</dt><dd>최대 8,192 토큰</dd></dl>
+    </div>
+    <div class="m" style="--c:var(--sol)">
+      <h3>GPT-6.1 Sol</h3>
+      <div class="share">0.2% <small>17 / 8,400</small></div>
+      <dl><dt>역할</dt><dd>깊은 추론이 확실한 문제</dd><dt>설정</dt><dd>추론 medium, 최대 16,000 토큰</dd></dl>
+    </div>
+  </div>
+  <p class="note">세 모델 모두 질문을 그대로 넘깁니다. 시스템 프롬프트를 더하지 않습니다.</p>
+</section>
+
+<section>
+  <h2>왜 이렇게 나누었나</h2>
+  <div class="why">
+    <div><h3>기본은 싸고 고르게 잘하는 모델 하나</h3><p>대부분의 질문은 한 모델이 충분히 풉니다. 기본 모델 하나에 모으면 판정이 틀려도 손해가 작습니다.</p></div>
+    <div><h3>코딩은 코딩 전용 모델로</h3><p>코딩은 질문 모양이 뚜렷해서 판정이 잘 맞습니다. 코딩 전용 모델이 이 일에 맞고 값도 쌉니다.</p></div>
+    <div><h3>비싼 모델은 상한을 두고</h3><p>문턱 0.99872 는 우리 검증 문항 731개 가운데 약 4%(29개)만 비싼 모델로 가도록 정했습니다. 정답률을 비교해 고른 값이 아니라, 비싼 모델을 쓰는 횟수의 상한입니다.</p></div>
+    <div><h3>표현이 바뀌어도 같은 곳으로</h3><p>판정은 질문의 종류만 봅니다. 그래서 같은 질문을 다르게 써도 보내는 곳이 거의 바뀌지 않습니다. 강건성 98.33 이 그 결과입니다.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>판정기를 가르친 자료</h2>
+  <p>학습 2,364문항, 검증 731문항입니다. RouterArena 의 문항, 정답, 프롬프트 틀, 다른 팀 제출, 리더보드 점수는 쓰지 않았습니다.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>출처</th><th class="n">학습</th><th class="n">검증</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td>WMT24++ (5개 언어 쌍, 양방향)</td><td class="n">893</td><td class="n">304</td><td>번역</td></tr>
+      <tr><td>BIG-Bench Extra Hard</td><td class="n">599</td><td class="n">200</td><td>주로 추론</td></tr>
+      <tr><td>앞 프로젝트(f-router) 문항</td><td class="n">415</td><td class="n">140</td><td>생성기와 프로그램으로 검증한 문제</td></tr>
+      <tr><td>이번에 새로 쓴 문항</td><td class="n">397</td><td class="n">51</td><td>의학, 법학, 과학 237개 포함</td></tr>
+      <tr><td>BigCodeBench-Hard</td><td class="n">60</td><td class="n">36</td><td>코딩</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>결과와 한계</h2>
+  <div class="facts"><span><b>10위</b>/ 51</span><span><b>76.99</b>점</span><span><b>81.66%</b>정확도</span><span><b>$1.05</b>1천 건당</span><span><b>98.33</b>강건성</span></div>
+  <p>정확도는 상위권과 비슷하고, 강건성은 상위 10개 가운데 가장 높습니다. 약점은 비용입니다. 쉬운 선택형 문항도 기본 모델(Gemini, 추론 low)로 가기 때문에, 상위 10개 가운데 1천 건당 비용이 가장 높습니다. 같은 정확도에서 비용을 $0.65 로 낮추면 5위권, $0.50 이면 2위권 점수가 됩니다.</p>
+  <p class="note">리더보드 수치: RouterArena README, 2026-12-14 갱신분.</p>
+</section>
+
+<footer>f-router-v2 · 제출 PR github.com/RouteWorks/RouterArena/pull/286 · 만든 방식: 팀이 방향과 결정을 정하고 검토했으며, Claude Code 를 비롯한 AI 코딩 도구가 코드를 쓰고 돌렸습니다.</footer>
+</div>
+
+</body>
+</html>

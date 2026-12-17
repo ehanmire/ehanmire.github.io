@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perimeter Compute 분석</title>
+<meta name="claude:search" content="Perimeter Compute의 4,100만 달러 시드 투자를 기술과 재무 관점에서 분석한 보고서와, 사이트 용량부터 단위경제와 밸류에이션까지 가정을 바꿔 계산하는 시트형 시뮬레이터가 한 페이지에 있습니다. 상업용 빌딩의 여유 전력을 AI 추론 GPU 허브로 바꾸는 사업 모델을 다룹니다. 강철색 패널과 빨간 강조색의 관제실 같은 화면에 빌딩 단면도가 그려져 있습니다. 한국 빌딩에 적용할 때의 전력·냉각·인허가 병목과 한국 시나리오도 담았습니다. 투자 메모, 엑셀식 재무 모델과 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--ink:light-dark(#0e1113,#e9edf0);--mute:light-dark(#4b5560,#a3adb7);--panel:light-dark(#d5dbe0,#22282d);--soft:light-dark(#eef1f3,#1c2125);--line:light-dark(#b9c2ca,#3a424a);--red:light-dark(#e8251a,#ff5a4e);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--in:light-dark(#1450c8,#86b6ff);--cell:light-dark(#ffffff,#181c20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Pretendard,"Pretendard Variable",Inter,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+h1,h2,h3{font-family:"Inter Tight",Pretendard,system-ui,sans-serif;line-height:1.1;margin:0 0 .5em}
+h2{font-size:clamp(26px,3.4vw,38px)}h3{font-size:20px;margin-top:1.6em}
+p{max-width:70ch}a{color:var(--in)}small,.note{color:var(--mute);font-size:14px}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+.num{text-align:right;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--panel)}
+.hero .meta{color:var(--mute);font-size:14px;margin:0 0 10px}
+.hero h1{font-size:clamp(32px,5vw,52px);max-width:22ch}
+.lede{font-size:18px;max-width:72ch;margin:0 0 24px}
+.hg{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(16px,3vw,36px);align-items:stretch}
+@media(max-width:860px){.hg{grid-template-columns:minmax(0,1fr)}}
+.fig{background:var(--bg);border-radius:6px;padding:8px}
+.fig svg{display:block;width:100%;height:auto}
+.strips{display:grid;gap:8px;align-content:start}
+.strip{background:var(--bg);border-radius:6px;padding:12px 16px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:baseline}
+.strip b{font:700 clamp(24px,3vw,32px)/1.1 "Inter Tight",Pretendard,sans-serif;white-space:nowrap}
+.strip.hot b{color:var(--red)}
+.strip span{font-size:15px}
+.strip i{grid-column:1/-1;font-style:normal;color:var(--mute);font-size:13px}
+</style>
+<header class="band hero" id="top">
+<div class="wrap">
+<p class="meta">2026년 12월 16일 기준 · 공개 보도와 회사 자료 기반 분석 · 수치는 별도 표시가 없으면 Base 시나리오 추정치</p>
+<h1>Perimeter Compute: 빌딩 지하를 추론 데이터센터로</h1>
+<p class="lede">기술적으로는 충분히 됩니다. 여유 전력 1MW면 최신 GPU 약 450장이 들어가고, 노드마다 1조 파라미터급 오픈모델을 올릴 수 있습니다. 승부처는 재무입니다. GPU 임대 단가나 가동률이 조금만 흔들려도 사이트 수익률이 한 자릿수로 떨어지고, 계획대로 확장하려면 시드 투자의 10배가 넘는 자기자본과 우량 고객 계약을 담보로 한 대출이 필요합니다.</p>
+<div class="hg">
+<div class="fig" role="img" aria-label="상업용 빌딩 단면도: 지하 기계실의 GPU 허브가 유틸리티 전력을 받고, 열은 옥상으로 배출하며, 광케이블로 도시 사용자와 연결된다">
+<svg viewBox="0 0 640 490" xmlns="http://www.w3.org/2000/svg" font-family="Pretendard,system-ui,sans-serif">
+<defs>
+<pattern id="win" width="26" height="26" patternUnits="userSpaceOnUse"><rect x="5" y="7" width="15" height="12" rx="1" fill="var(--s1)" opacity=".28"/></pattern>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--soft)"/><stop offset="1" stop-color="var(--bg)"/></linearGradient>
+</defs>
+<rect width="640" height="330" fill="url(#sky)"/>
+<rect y="330" width="640" height="160" fill="var(--panel)"/>
+<!-- tower -->
+<polygon points="190,330 330,330 330,70 190,70" fill="var(--cell)" stroke="var(--ink)" stroke-width="2"/>
+<polygon points="330,70 450,70 450,330 330,330" fill="var(--soft)" stroke="var(--ink)" stroke-width="2"/>
+<rect x="196" y="78" width="128" height="246" fill="url(#win)"/>
+<rect x="336" y="78" width="108" height="246" fill="url(#win)" opacity=".6"/>
+<g stroke="var(--line)" stroke-width="1.5"><line x1="190" y1="122" x2="450" y2="122"/><line x1="190" y1="174" x2="450" y2="174"/><line x1="190" y1="226" x2="450" y2="226"/><line x1="190" y1="278" x2="450" y2="278"/></g>
+<polygon points="450,330 500,330 450,300" fill="var(--line)" opacity=".5"/>
+<!-- roof cooler -->
+<rect x="345" y="44" width="92" height="26" rx="3" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+<circle cx="368" cy="57" r="8" fill="none" stroke="var(--ink)" stroke-width="2"/><circle cx="414" cy="57" r="8" fill="none" stroke="var(--ink)" stroke-width="2"/>
+<text x="210" y="105" font-size="17" fill="var(--ink)" font-weight="600">임차인 사무 공간</text>
+<text x="210" y="126" font-size="14" fill="var(--mute)">그대로 임대 유지</text>
+<!-- basement -->
+<rect x="190" y="342" width="260" height="104" fill="var(--soft)" stroke="var(--ink)" stroke-width="2"/>
+<line x1="352" y1="342" x2="352" y2="446" stroke="var(--ink)" stroke-width="1.5"/>
+<g fill="var(--ink)">
+<rect x="202" y="362" width="24" height="74" rx="2"/><rect x="232" y="362" width="24" height="74" rx="2"/><rect x="262" y="362" width="24" height="74" rx="2"/><rect x="292" y="362" width="24" height="74" rx="2"/><rect x="322" y="362" width="24" height="74" rx="2"/>
+</g>
+<g stroke="var(--red)" stroke-width="2"><line x1="207" y1="374" x2="221" y2="374"/><line x1="237" y1="374" x2="251" y2="374"/><line x1="267" y1="374" x2="281" y2="374"/><line x1="297" y1="374" x2="311" y2="374"/><line x1="327" y1="374" x2="341" y2="374"/></g>
+<g stroke="var(--s1)" stroke-width="2"><line x1="207" y1="390" x2="221" y2="390"/><line x1="237" y1="390" x2="251" y2="390"/><line x1="267" y1="390" x2="281" y2="390"/><line x1="297" y1="390" x2="311" y2="390"/><line x1="327" y1="390" x2="341" y2="390"/></g>
+<rect x="362" y="382" width="34" height="54" rx="2" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/><rect x="404" y="382" width="34" height="54" rx="2" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+<text x="204" y="358" font-size="13" fill="var(--ink)" font-weight="700">Inference Hub</text>
+<text x="362" y="376" font-size="13" fill="var(--ink)">배전반</text>
+<!-- utility feed -->
+<line x1="70" y1="150" x2="70" y2="330" stroke="var(--ink)" stroke-width="4"/>
+<line x1="48" y1="166" x2="92" y2="166" stroke="var(--ink)" stroke-width="3"/>
+<rect x="44" y="292" width="52" height="38" rx="3" fill="var(--panel)" stroke="var(--ink)" stroke-width="2"/>
+<path d="M70 330 V458 H420 V434" fill="none" stroke="var(--ink)" stroke-width="3"/>
+<text x="16" y="138" font-size="15" fill="var(--ink)" font-weight="600">유틸리티 인입</text>
+<text x="96" y="482" font-size="14" fill="var(--mute)">이미 계약된 여유 용량 0.5~20MW</text>
+<!-- heat -->
+<path d="M346 354 H462 V60 H437" fill="none" stroke="var(--red)" stroke-width="3" stroke-dasharray="7 5"/>
+<text x="470" y="96" font-size="15" fill="var(--red)" font-weight="600">열 배출</text>
+<text x="470" y="116" font-size="13" fill="var(--mute)">옥상 냉각설비로</text>
+<!-- fiber -->
+<path d="M450 410 H628" fill="none" stroke="var(--s1)" stroke-width="3"/>
+<circle cx="628" cy="410" r="5" fill="var(--s1)"/>
+<text x="470" y="398" font-size="15" fill="var(--s1)" font-weight="600">광케이블</text>
+<text x="470" y="432" font-size="13" fill="var(--mute)">도심 사용자까지 수 ms</text>
+<text x="470" y="352" font-size="13" fill="var(--mute)">1MW ≈ GPU 456장</text>
+</svg>
+</div>
+<div class="strips">
+<div class="strip"><b>$41M</b><span>시드 투자, Prelude Ventures 리드</span><i>2026년 12월 9일 발표. 설립 약 6개월, 정규직 6명</i></div>
+<div class="strip"><b>456장</b><span>여유 전력 1MW당 GPU 수</span><i>회사 주장 0.5MW에 240장과 일치. HGX 공랭 8-GPU 서버 57대 기준</i></div>
+<div class="strip"><b>12.9%</b><span>사이트 무레버리지 IRR (5년)</span><i>GPU 시간당 $5.0, 가동률 80% 가정. $4.5면 7.8%로 하락</i></div>
+<div class="strip hot"><b>$4.9억</b><span>2030년까지 필요 누적 자기자본</span><i>Base 확장 계획(2029년 75MW)과 GPU 담보대출 LTV 70% 가정</i></div>
+<div class="strip"><b>$3.8억</b><span>Base 시나리오 현재 지분가치</span><i>시드 post-money 추정치 $1.6억~2.3억 대비. Bear는 0, Bull은 $21.9억</i></div>
+</div>
+</div>
+</div>
+</header>
+
+<style>
+.nav{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+.nav a{flex:none;padding:10px 14px;border-radius:4px;text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}
+.nav a:hover,.nav a:focus-visible{background:var(--soft);outline:2px solid var(--s1)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+</style>
+<nav class="nav scroll" aria-label="섹션">
+<a href="#verdict">결론</a><a href="#facts">사실관계</a><a href="#tech">기술 분석</a><a href="#korea">한국 적용</a><a href="#fin">재무 분석</a><a href="#sim">시뮬레이터</a><a href="#risk">리스크</a><a href="#src">출처</a>
+</nav>
+
+<style>
+.verdict{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:760px){.verdict{grid-template-columns:minmax(0,1fr)}}
+.watch{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.watch li{background:var(--soft);border-radius:6px;padding:12px 16px}
+.watch b{display:block}
+</style>
+<section class="band" id="verdict">
+<div class="wrap verdict">
+<div>
+<h2>기술은 통과, 사업성은 단가와 자금조달에 달렸다</h2>
+<p>Perimeter는 학습이 아니라 추론만 노립니다. 추론은 거대한 캠퍼스가 필요 없고, 8-GPU 서버 한 대 단위로 쪼개 배치해도 됩니다. 사무용 빌딩은 LED 조명 교체와 공실 증가로 계약 전력의 상당 부분이 놀고 있어, 새 데이터센터가 몇 년씩 기다리는 전력 연결을 건너뛸 수 있습니다.</p>
+<p>하지만 이 회사는 결국 GPU 임대업(neocloud)입니다. 설비의 90% 이상이 GPU이고, 매출은 GPU 시간 단가에 비례합니다. 빌딩이 아껴주는 것은 건물·전력 인프라 비용과 대기 시간이지, GPU 감가상각이 아닙니다. 그래서 사이트 수익률은 단가와 가동률, 그리고 대출 금리에 매우 민감합니다.</p>
+<p>현재 6명짜리 회사에 4,100만 달러는 사이트 1~2MW 분량의 장비 값입니다. 4개 사이트 가동 이후 투자등급 고객과 장기 계약을 맺고, 그 계약을 담보로 싼 대출을 받아내는지가 첫 번째 관문입니다.</p>
+</div>
+<ul class="watch">
+<li><b>1. 2027년 1분기 4개 사이트 가동</b>실제 사이트당 MW, 건물 유형, 개조 기간이 "수 주"라는 주장대로인지.</li>
+<li><b>2. 앵커 고객과 계약 형태</b>AI 랩·하이퍼스케일러와 다년 take-or-pay 계약이 나오면 대출 금리가 10% 안팎에서 6~7%대로 내려갈 수 있습니다.</li>
+<li><b>3. GPU 시간 단가 추세</b>현재 B200 온디맨드는 $7~9로 높지만, 장기 계약은 이보다 훨씬 낮고 2027년 Vera Rubin 출시 후 구세대 단가가 떨어집니다.</li>
+<li><b>4. 건물주 몫과 운영비</b>임대료+수익배분 조건, 사이트가 잘게 쪼개질 때 늘어나는 인력·보안·유지보수 비용.</li>
+</ul>
+</div>
+</section>
+
+<style>
+#facts{background:var(--soft)}
+.src{font-size:13px;color:var(--mute);white-space:nowrap}
+</style>
+<section class="band" id="facts">
+<div class="wrap">
+<h2>발표 내용과 공개된 사실</h2>
+<p class="note">CNBC 원문(2026.12.15)은 직접 열리지 않아 같은 발표를 다룬 보도와 회사 웹사이트로 확인했습니다. 출처 번호는 맨 아래 목록과 연결됩니다.</p>
+<table class="stack">
+<thead><tr><th>항목</th><th>내용</th><th>출처</th></tr></thead>
+<tbody>
+<tr><td>라운드</td><td>4,100만 달러 시드(초과 청약). Prelude Ventures 리드, Jane Street, Castle Island Ventures, Constellation Technology Ventures, Broadscale, Entropy, Capital Eleven, Lambda 공동창업자 Stephen Balaban 참여. 밸류에이션 비공개. 반도체 분야 시드 중 상위 1% 규모</td><td class="src">[1][2][3]</td></tr>
+<tr><td>설립</td><td>2026년 6월 출범, Montauk Capital이 인큐베이팅. 8월 스텔스 해제. 정규직 6명</td><td class="src">[2][4]</td></tr>
+<tr><td>본사</td><td>보도마다 다름: Commercial Observer는 보이시, VC News Daily 등은 뉴욕. 초기 파일럿 후보 지역은 뉴욕·보스턴</td><td class="src">[2][3][4]</td></tr>
+<tr><td>창업자</td><td>CEO David Hall(전 Lambda AI 인프라 VP/GM), 공동창업자 Maxx Garrison(Lambda GPU 클라우드 제품, GH200·Blackwell 클러스터 출시). 팀에 CBRE, Tishman Speyer, Trane, HPE, IBM 출신</td><td class="src">[1][5]</td></tr>
+<tr><td>배포 계획</td><td>4개 사이트 2027년 1분기 가동 예정. 내년 "수십 MW", 수년 내 "수십~수백 MW" 목표</td><td class="src">[2]</td></tr>
+<tr><td>타깃 건물</td><td>여유 용량 0.5~20MW의 Class A 오피스 지하·기계실·빈 층. 웹사이트는 건물당 1~20MW, 도시당 100~500MW를 제시. 미국 오피스에서 1GW 이상의 여유 용량을 찾았다고 주장</td><td class="src">[4][5]</td></tr>
+<tr><td>장비 규모·비용</td><td>0.5MW에 최신 NVIDIA GPU 약 240장, 장비비 MW당 약 3,500만 달러</td><td class="src">[4]</td></tr>
+<tr><td>사업 구조</td><td>GPU를 사서 대출 기관에 담보로 잡히고, 운영하며 컴퓨트를 판매. 구축비와 전력비(서브미터 계량)를 부담하고 건물주에 임대료와 수익 일부를 지급. 건물주는 전력·냉각·소음·정전 시간대 한도를 설정</td><td class="src">[1][2][4][5]</td></tr>
+<tr><td>고객</td><td>AI 랩, 하이퍼스케일러, 기업. 8월 기준 체결 계약 없음. Anthropic은 고객 유형의 예로만 언급됨</td><td class="src">[2][4]</td></tr>
+<tr><td>부가 가치</td><td>폐열 회수로 뉴욕시 Local Law 97(건물 탄소 규제) 대응, 수요반응(DR) 참여를 건물주 혜택으로 제시</td><td class="src">[5]</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:16px 0}
+.step{background:var(--soft);border-radius:6px;padding:12px}
+.step b{display:block;font:700 24px/1.15 "Inter Tight",Pretendard,sans-serif}
+.step span{font-size:14px;color:var(--mute)}
+.bars{display:grid;gap:10px;margin:14px 0}
+.br{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:4px 12px;align-items:center}
+@media(max-width:560px){.br{grid-template-columns:minmax(0,1fr)}}
+.bt{background:var(--soft);border-radius:4px;height:26px;position:relative}
+.bf{height:100%;border-radius:0 4px 4px 0;background:var(--s1)}
+.bv{font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="tech">
+<div class="wrap">
+<h2>기술 분석: 1MW면 대형 오픈모델 추론이 충분히 돌아간다</h2>
+<div class="two">
+<div>
+<h3>여유 전력은 실재한다</h3>
+<p>1970~80년대 중층 오피스는 대개 480V·4,000A 인입으로 약 3MW 허가 용량을 갖고, 실제 사용은 절반 수준이라 1.5MW 안팎이 놉니다. 조명 전력 밀도가 LED 교체로 평방피트당 2W에서 0.5W 미만으로 떨어진 것이 큰 이유입니다[6]. 다만 전력 여유가 곧 적합성은 아닙니다. 냉각 용량(톤), 바닥 하중(psf), 광케이블, 비상발전기 허가가 함께 맞아야 하며, 회사도 건물주 문의 양식에서 이 네 가지를 묻습니다[5].</p>
+</div>
+<div>
+<h3>1MW 사이트의 계산</h3>
+<div class="steps">
+<div class="step"><b>1.0 MW</b><span>건물 여유 전력</span></div>
+<div class="step"><b>800 kW</b><span>냉각 등 오버헤드(PUE 1.25) 제외 IT 전력</span></div>
+<div class="step"><b>57대</b><span>공랭 HGX 8-GPU 서버(약 14kW)</span></div>
+<div class="step"><b>456장</b><span>GPU, HBM 약 131TB (B300 288GB 기준)</span></div>
+</div>
+<p class="note">회사가 밝힌 "0.5MW에 GPU 240장"과 같은 비율입니다[4].</p>
+</div>
+</div>
+
+<h3>하드웨어 선택지: 공랭 HGX가 현실적인 기본값</h3>
+<div class="scroll">
+<table>
+<thead><tr><th>구성</th><th>밀도·냉각</th><th>빌딩 적합성</th><th>용도</th></tr></thead>
+<tbody>
+<tr><td>HGX B300 8-GPU 공랭 8U</td><td>GPU 1,100W×8, HBM 합계 2.3TB. 공랭 랙 최대 약 70kW[7][8]</td><td>높음. 수랭 배관 없이 건물 냉수·공조로 배출 가능</td><td>대형 MoE 모델 서빙의 기본 단위</td></tr>
+<tr><td>HGX B300 수랭 4U</td><td>랙 약 105~109kW, 인로우 CDU 필요[8]</td><td>중간. 건물 냉수 루프 여유가 있어야 함</td><td>같은 면적에 2배 밀도</td></tr>
+<tr><td>GB300 NVL72 랙</td><td>랙 약 130kW, 직접 칩 수랭[9]</td><td>낮음. 하중·배관·냉각 모두 부담</td><td>최저 토큰 단가, 초대형 모델</td></tr>
+<tr><td>RTX PRO 6000 서버</td><td>GPU 96GB, PCIe. Span XFRA 노드는 16장에 약 12.5kW[10]</td><td>매우 높음</td><td>중형 모델, 음성·비전 저지연 추론</td></tr>
+</tbody>
+</table>
+</div>
+<p>빌딩 지하라는 조건 때문에 NVL72 같은 랙 단위 초대형 스케일업은 어렵습니다. 대신 8-GPU 노드 하나가 HBM 2.3TB를 가지므로 1조~1.6조 파라미터급 MoE 모델을 FP4로 한 노드에 올릴 수 있습니다. 회사가 "가장 큰 프런티어급 모델도 엣지에서 돌린다"고 말하는 근거입니다[11]. 다만 같은 모델이라도 NVL72 대비 토큰당 비용은 불리합니다.</p>
+
+<h3>모델별 처리량: 같은 사이트에서 하루 400억~2,400억 토큰</h3>
+<p>SemiAnalysis InferenceX의 B200 측정치(사용자당 초당 50토큰 기준)를 1MW 사이트(456장)에 평균 부하 60%로 적용했습니다[12][13]. B300은 이보다 다소 높습니다.</p>
+<div class="bars" id="tputBars"></div>
+<p class="note">동시 처리 가능한 대화 스트림은 GPU당 처리량÷50으로, DeepSeek R1 기준 사이트당 약 4만 개입니다.</p>
+
+<div class="two">
+<div>
+<h3>지연시간 이점은 특정 용도에서만 크다</h3>
+<p>광섬유 속 빛은 1,000km 왕복에 약 10ms가 걸립니다. 도심 사이트는 이를 1~2ms로 줄이지만, 일반 챗봇은 첫 토큰까지 수백 ms가 걸려 체감 차이가 작습니다. 차이가 나는 곳은 음성 에이전트, 로보틱스·교통, 실시간 영상 분석처럼 왕복이 여러 번 쌓이는 용도이며, 회사도 이쪽을 내세웁니다[1][14]. Akamai는 게임 NPC용 50ms 미만 추론을 사례로 듭니다[15].</p>
+</div>
+<div>
+<h3>기술 리스크</h3>
+<ul>
+<li>냉각: 공랭은 랙당 kW 한계가 있고 건물 냉수 여유가 사이트마다 다릅니다.</li>
+<li>하중·소음: 8U 서버 랙은 1톤을 넘고, 팬 소음은 건물주가 상한을 겁니다.</li>
+<li>가용성: 비상발전기 허가가 없으면 99.9% 수준이라 고가 SLA 계약이 어렵습니다[6].</li>
+<li>분산 운영: 수십 개 지하실의 보안·부품 교체·원격 관리가 비용을 키웁니다.</li>
+<li>세대 교체: 2027년 Vera Rubin 이후 신형은 수랭 중심이라 공랭 빌딩은 구형 GPU 위주가 될 수 있습니다.</li>
+</ul>
+</div>
+</div>
+
+<h3>경쟁 지도: "놀고 있는 전력" 위에 추론을 얹는 회사들</h3>
+<table class="stack">
+<thead><tr><th>회사</th><th>입지</th><th>규모·하드웨어</th><th>자금</th></tr></thead>
+<tbody>
+<tr><td>Perimeter Compute</td><td>상업용 오피스 지하·기계실</td><td>건물당 0.5~20MW, 데이터센터급 GPU</td><td>시드 $41M[1]</td></tr>
+<tr><td>Span XFRA (NVIDIA 협업)</td><td>신축 주택·소상공인 외부 유닛</td><td>노드당 RTX PRO 6000 16장, 2027년 8만 노드·1GW 이상 목표[10][16]</td><td>PulteGroup 파트너십</td></tr>
+<tr><td>Akamai Inference Cloud</td><td>4,400개 엣지 거점 + 코어 리전</td><td>RTX PRO 6000, Blackwell Ultra 클러스터[15][17]</td><td>상장사, 클라우드 다년 계약 $140억+</td></tr>
+<tr><td>Rune</td><td>가동 중인 태양광 발전소 부지</td><td>모듈형 RELIC 시스템, 오프그리드[18]</td><td>시리즈 A $40M</td></tr>
+<tr><td>General Compute</td><td>소규모 전력원, 임차 데이터센터, 전 비트코인 채굴장</td><td>추론 전용칩(SambaNova·Cerebras 등)[19]</td><td>시리즈 A $100M, post $8억</td></tr>
+<tr><td>Armada</td><td>현장 컨테이너형 이동식 데이터센터</td><td>MW급 포드, 제조·국방[20]</td><td>$131M</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<style>
+#korea{background:var(--panel)}
+#korea .card{background:var(--bg);border-radius:6px;padding:14px 16px}
+.neck{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:12px 0}
+.neck div{background:var(--bg);border-radius:6px;padding:14px 16px}
+.neck b{display:block;font-size:17px;margin-bottom:4px}
+.neck em{font-style:normal;color:var(--red);font-weight:700}
+.neck span{font-size:15px}
+</style>
+<section class="band" id="korea">
+<div class="wrap">
+<h2>한국에 적용하면: 전력보다 냉각과 인허가가 먼저 막힌다</h2>
+<p>대형 오피스라면 1MW는 가능한 수준이고, 중소형 빌딩은 수백 kW가 현실적입니다. 국내 오피스는 변압기를 넉넉히 설계해 전기 여유는 숫자상 충분한 편이지만, 24시간 돌아가는 냉각 설비, 한전 계약전력, 건축물 용도·소방 문제가 실제 병목입니다.</p>
+<div class="two">
+<div>
+<h3>전기 여유: 변압기는 대체로 남는다</h3>
+<p>사무용 빌딩 54곳 조사에서 설계 기준 합성 수용률·부등률 평균은 46.4%로, 변압기 용량에 상당한 여유가 있었습니다[31]. 자가용 변압기 795대 조사에서 사무용 건물의 연간 변압기 부하율은 13.1%에 그쳤습니다[32]. 순간 피크를 빼도 정격의 절반 안팎이 비어 있는 건물이 많다는 뜻입니다.</p>
+<div class="bars" id="krBars"></div>
+<p class="note">건물 규모별 여유 전력은 일반적인 설계 관행(변압기 약 100~150VA/㎡, 피크 이용률 약 50%)으로 잡은 추정입니다. 실제 값은 건물마다 수전 계약과 부하 기록으로 확인해야 합니다.</p>
+</div>
+<div>
+<h3>제도: 분산형 1MW는 오히려 유리하다</h3>
+<p>분산에너지법에 따라 10MW 이상의 전기를 쓰려는 사업자는 전력계통영향평가를 거쳐야 합니다. 2026년 11월 16일 시행된 운영규정은 수도권 데이터센터 통과 점수를 75점으로, 비수도권(70점)보다 높게 정했습니다[33][34]. 수도권에 대형 데이터센터를 새로 짓기가 갈수록 어려워지는 셈입니다.</p>
+<p>빌딩당 1MW 안팎의 분산 배치는 이 평가 대상이 아닙니다. 수도권 신규 전력 확보가 막힌 상황에서 도심 추론 용량을 늘리는 우회로가 될 수 있습니다. 다만 같은 사업자가 한 지역에 여러 사이트를 묶을 때 규제 당국이 어떻게 볼지는 아직 사례가 없습니다.</p>
+</div>
+</div>
+
+<h3>실제 병목 다섯 가지</h3>
+<div class="neck">
+<div><b>1. 냉각</b><span>IT 1MW를 식히려면 약 <em>285RT</em>를 연중 24시간 돌려야 합니다. 오피스 냉동기는 낮·여름 위주라 겨울과 야간에 멈추는 경우가 많아, 옥상에 전용 드라이쿨러나 냉각탑을 따로 둬야 할 가능성이 큽니다. 여름철 고온다습으로 PUE도 미국 가정보다 높게(1.35) 잡았습니다.</span></div>
+<div><b>2. 한전 계약전력</b><span>변압기가 남아도 계약전력을 넘으면 증설 신청과 기본요금 상향이 필요합니다. 늘 같은 부하가 걸리는 GPU는 기본요금 대비 사용량이 커서 실효 단가에는 유리합니다. 전기요금은 대략 kWh당 150~200원(약 $0.11~0.14)으로 가정했습니다.</span></div>
+<div><b>3. 용도·소방</b><span>건물 내 전산실을 넘는 임대형 GPU 시설로 보면 건축물 용도변경, 가스계 소화설비, 비상발전 용량 검토가 필요할 수 있습니다. 지자체마다 해석이 갈리는 부분입니다.</span></div>
+<div><b>4. 공간·하중</b><span>서울 도심 프라임 오피스는 공실이 적어 미국처럼 빈 층을 찾기 어렵습니다. 지하 기계실, 주차장 일부, 전기실 인접 공간이 현실적이며 1톤 넘는 랙을 위한 바닥 보강이 필요할 수 있습니다.</span></div>
+<div><b>5. 건물주 구조</b><span>리츠·펀드 소유 빌딩은 임대차·자산관리 계약상 장기 설비 설치 승인 절차가 길고, 매각 시 계약 승계 조건을 따로 둬야 합니다.</span></div>
+</div>
+
+<div class="two">
+<div>
+<h3>유력 후보 건물</h3>
+<ul>
+<li>연면적 3만㎡ 이상 대형 오피스: 1MW급, 지하 기계실 활용</li>
+<li>대학·병원·연구단지: 수전 용량이 크고 자체 수요(연구·의료 AI)와 연결</li>
+<li>통신국사·구형 전화국: 전력·광케이블·바닥하중이 이미 갖춰짐</li>
+<li>중소형 빌딩(1만㎡ 이하): 200~500kW, 소형 추론 노드(RTX PRO급) 위주</li>
+</ul>
+</div>
+<div>
+<h3>한국 시나리오 결과 (시뮬레이터의 "한국" 버튼)</h3>
+<div class="kv">
+<div><b>248장</b><span>0.6MW 사이트 GPU (PUE 1.35)</span></div>
+<div><b>13.7%</b><span>사이트 무레버리지 IRR</span></div>
+<div><b>$2.4억</b><span>5년 누적 필요 자기자본</span></div>
+<div><b>$9,500만</b><span>현재 지분가치 추정</span></div>
+</div>
+<p class="note">사이트가 작아져도 수익률이 Base(12.9%)와 비슷한 이유는 전기요금이 낮기 때문입니다. 대신 2031년까지 60MW로 확장 속도를 낮춰 잡아 회사 가치는 작아집니다. 단가·가동률은 Base와 같습니다.</p>
+</div>
+</div>
+</div>
+</section>
+
+<style>
+#fin{background:var(--soft)}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0 20px}
+.flow div{background:var(--bg);border-radius:6px;padding:12px 14px}
+.flow b{display:block;font-size:17px}
+.flow span{font-size:14px;color:var(--mute)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+.kv div{background:var(--bg);border-radius:6px;padding:12px}
+.kv b{display:block;font:700 26px/1.1 "Inter Tight",Pretendard,sans-serif}
+.kv span{font-size:14px;color:var(--mute)}
+.kv .hot b{color:var(--red)}
+</style>
+<section class="band" id="fin">
+<div class="wrap">
+<h2>재무 분석: 빌딩은 시간을 벌어주고, 수익은 GPU 단가가 정한다</h2>
+<h3>돈의 흐름</h3>
+<div class="flow">
+<div><b>건물주</b><span>공간·전력·냉각 제공. 투자 부담 없이 임대료와 수익배분을 받음</span></div>
+<div><b>Perimeter</b><span>GPU 구매·설치·운영, 전력비 부담. 장비의 약 70%를 GPU 담보대출로 조달</span></div>
+<div><b>대주(lender)</b><span>GPU와 고객 계약을 담보로 대출. 우량 고객 계약이 있으면 금리가 크게 낮아짐</span></div>
+<div><b>고객</b><span>AI 랩·하이퍼스케일러·기업이 GPU 시간 또는 토큰 단위로 구매</span></div>
+</div>
+
+<div class="two">
+<div>
+<h3>1MW 사이트 단위경제 (Base, 첫해)</h3>
+<div class="kv">
+<div><b>$34.4M</b><span>투자비 (GPU $70k×456 + 개조 $2.5M)</span></div>
+<div><b>$16.0M</b><span>매출 ($5.0/GPU시간, 가동률 80%)</span></div>
+<div><b>$11.4M</b><span>EBITDA, 마진 71%</span></div>
+<div><b>3.5년</b><span>투자 회수 기간 (GPU 수명 5년)</span></div>
+</div>
+<div class="bars" id="unitBars"></div>
+<p class="note">전력 $0.18/kWh, 건물주 수익배분 8%+임대료 kW당 월 $40, 기타 운영비 매출의 8%, 단가는 매년 10% 하락 가정.</p>
+</div>
+<div>
+<h3>GPU 단가가 수익률을 좌우한다</h3>
+<p>EBITDA 마진은 70%대로 높아 보이지만, 5년 안에 장비값을 모두 회수해야 합니다. 가동률 80%에서 시간당 단가가 $4.5면 무레버리지 IRR 7.8%, $5.0면 12.9%, $6.0이면 22.5%입니다(아래 시뮬레이터 민감도 표).</p>
+<p>시장 단가는 높지만 들쭉날쭉합니다. 11월 말 B200 온디맨드 정가는 $7.69~8.60이었고[21], 2026년 하반기에만 40~80% 올랐습니다[22]. 같은 시기 공급사별 호가는 $1.89~16.11로 벌어져 있습니다. GB300 예약 중앙값은 $6.84입니다[23]. 다년 계약은 이보다 낮게 체결되므로 Base는 $5.0으로 잡았습니다.</p>
+<p>빌딩 모델의 진짜 이점은 시간입니다. 신규 데이터센터가 전력 연결에 2~4년을 기다리는 동안 매출을 먼저 당겨오고, MW당 1,000만 달러 이상의 건물·전력 인프라 투자를 개조비 수백만 달러로 대체합니다.</p>
+</div>
+</div>
+
+<h3>자금조달이 진짜 병목</h3>
+<p>GPU 담보대출은 2023년 연 14% 수준의 사모 대출에서 2026년 SOFR+2.25% 투자등급 대출로 내려왔습니다[24]. Lambda는 고객 계약을 담보로 고정 6.78%와 SOFR+3.00% 대출을 받았지만[25][26], 투자등급 고객 계약이 없는 Sharon AI는 9.95%를 냈습니다[25]. 대주들은 대개 투자등급 고객의 장기 계약이나 보증을 요구합니다[27]. 고객 계약이 없는 지금 Perimeter의 금리는 10% 안팎으로 보는 것이 합리적이며, 모델 기본값은 9%입니다.</p>
+<p>Base 확장 계획(2027년 10MW → 2029년 75MW → 2031년 160MW)을 LTV 70% 대출로 돌려도 2030년까지 약 4.9억 달러의 자기자본이 필요합니다. 시드의 약 12배입니다.</p>
+
+<h3>밸류에이션</h3>
+<div class="kv">
+<div><b>$1.6억~2.3억</b><span>시드 post-money 추정 (지분 18~25% 매각 가정, Carta 시드 중앙 희석률 18%[28])</span></div>
+<div><b>0</b><span>Bear 현재 지분가치</span></div>
+<div class="hot"><b>$3.8억</b><span>Base 현재 지분가치</span></div>
+<div><b>$21.9억</b><span>Bull 현재 지분가치</span></div>
+</div>
+<p>방법: 2029년 EBITDA에 EV/EBITDA 배수(Bear 5배, Base 7배, Bull 9배)를 곱해 기업가치를 구하고, 부채를 빼 지분가치를 냅니다. 여기에 성공 확률 50%와 이후 라운드 희석을 반영해 연 35%로 3년 할인했습니다. Base 2029년은 매출 8.1억, EBITDA 5.5억, 기업가치 38.7억, 지분가치 23.7억 달러입니다.</p>
+<p>비교 기준: CoreWeave의 컨센서스 기업가치는 2026년 EBITDA의 약 13배, 2027년의 약 7배입니다[29]. Lambda는 2026년 매출 15억 달러 이상을 바탕으로 프리머니 145억 달러에 최대 40억 달러를 모으고 있습니다[30]. General Compute는 연 1억 달러 규모 고객 계약을 근거로 post-money 8억 달러를 받았습니다[19].</p>
+<p>해석: 시드 가격 추정치는 Bear(0)와 Base(3.8억) 사이에 있습니다. 투자자들은 Base 이상으로 갈 옵션에 값을 낸 셈이고, 시나리오를 Bear 30%·Base 50%·Bull 20%로 가중하면 약 6.3억 달러로 시드 가격보다 높습니다. 다만 Bull 가치의 상당 부분은 확장 속도와 단가가 함께 좋아야 나오는 값입니다.</p>
+</div>
+</section>
+
+<style>
+#sim .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 18px}
+button,select{font:600 15px/1 Pretendard,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--s1);outline-offset:1px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sheets{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:900px){.sheets{grid-template-columns:minmax(0,1fr)}}
+.sheet{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--cell)}
+.sheet h4{margin:0;padding:10px 12px;background:var(--panel);font-size:15px}
+.sheet table td,.sheet table th{padding:6px 10px;font-size:14px}
+.sheet td:first-child{width:46%}
+.sheet input{width:100%;max-width:9em;font:600 16px/1.2 "Inter Tight",Pretendard,sans-serif;color:var(--in);background:transparent;border:1px solid transparent;border-radius:3px;padding:8px 6px;text-align:right;min-height:40px}
+.sheet input:hover{border-color:var(--line)}
+.sheet .u{color:var(--mute);white-space:nowrap}
+.sheet .why{color:var(--mute);font-size:13px}
+.legend-in{font-size:14px;color:var(--mute)}
+.legend-in em{font-style:normal;color:var(--in);font-weight:700}
+.out{margin-top:24px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0 14px}
+.kpis div{background:var(--soft);border-radius:6px;padding:10px 12px}
+.kpis b{display:block;font:700 22px/1.15 "Inter Tight",Pretendard,sans-serif}
+.kpis span{font-size:13px;color:var(--mute)}
+.kpis .hot b{color:var(--red)}
+.grid td,.grid th{text-align:center}
+.grid td.cur{outline:2px solid var(--ink);outline-offset:-2px;font-weight:700}
+.chart{display:grid;gap:12px;margin:12px 0}
+.crow{display:grid;grid-template-columns:3.2em minmax(0,1fr);gap:10px;align-items:center}
+.cbars{display:grid;gap:2px}
+.cb{height:16px;border-radius:0 4px 4px 0;min-width:2px;position:relative}
+.cb.r{background:var(--s1)}.cb.e{background:var(--s2)}
+.lg{display:flex;gap:16px;font-size:14px;color:var(--mute);flex-wrap:wrap}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 8px;border-radius:4px;opacity:0;z-index:9}
+textarea{width:100%;min-height:140px;font:13px/1.4 ui-monospace,monospace;background:var(--cell);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:8px}
+</style>
+<section class="band" id="sim">
+<div class="wrap">
+<h2>시뮬레이터: 가정을 바꾸면 모든 표가 다시 계산된다</h2>
+<p class="legend-in"><em>파란 숫자</em>는 입력 셀입니다. 클릭해서 고치면 아래 출력 시트가 즉시 바뀌고, 입력값은 이 브라우저에 저장됩니다.</p>
+<div class="bar" role="group" aria-label="시나리오">
+<button type="button" id="sc-Bear" data-s="Bear" aria-pressed="false">Bear</button>
+<button type="button" id="sc-Base" data-s="Base" aria-pressed="true">Base</button>
+<button type="button" id="sc-Bull" data-s="Bull" aria-pressed="false">Bull</button>
+<button type="button" id="sc-Korea" data-s="Korea" aria-pressed="false">한국</button>
+<label for="preset" class="note">모델 처리량 프리셋</label>
+<select id="preset">
+<option value="">직접 입력</option>
+<option value="10000">Llama 3.3 70B (B200, 10,000)</option>
+<option value="4610">DeepSeek R1 (B200, 4,610)</option>
+<option value="4000">혼합 가정 (4,000)</option>
+<option value="1599">DeepSeek V4 Pro 1.6T (B200, 1,599)</option>
+</select>
+<button type="button" id="undo">되돌리기</button>
+<button type="button" id="copy">CSV 복사</button>
+</div>
+<p class="note" id="scNote">Base: 2029년 75MW, GPU 시간당 $5.0, 가동률 80%, EV/EBITDA 7배.</p>
+<div class="sheets" id="sheets"></div>
+
+<div class="out">
+<h3>출력 1. 사이트 기술 사양</h3>
+<div class="kpis" id="kTech"></div>
+
+<h3>출력 2. 사이트 단위경제 (GPU 수명 동안, 첫해부터 전체 가동)</h3>
+<div class="kpis" id="kUnit"></div>
+<div class="scroll"><table id="tUnit"></table></div>
+
+<h3>출력 3. 회사 전체 전망 (신규 사이트는 첫해 반기만 가동)</h3>
+<div class="lg"><span><i style="background:var(--s1)"></i>매출</span><span><i style="background:var(--s2)"></i>EBITDA</span></div>
+<div class="chart" id="cCo"></div>
+<div class="scroll"><table id="tCo"></table></div>
+
+<h3>출력 4. 밸류에이션</h3>
+<div class="kpis" id="kVal"></div>
+<div class="scroll"><table id="tVal"></table></div>
+
+<h3>출력 5. 민감도: GPU 단가 × 가동률 → 사이트 무레버리지 IRR</h3>
+<p class="note">나머지 입력은 현재값 그대로. 파란색은 할인율 이상, 주황색은 0% 미만, 테두리는 현재 입력에 가장 가까운 칸.</p>
+<div class="scroll"><table class="grid" id="tGrid"></table></div>
+<details id="csvBox" hidden><summary>복사가 막혀 있으면 여기서 직접 복사하세요</summary><textarea id="csvText" readonly></textarea></details>
+</div>
+</div>
+<div id="tip" role="status"></div>
+</section>
+
+<style>
+.rk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(16px,3vw,40px)}
+@media(max-width:760px){.rk{grid-template-columns:minmax(0,1fr)}}
+.rk ul{padding-left:1.2em}.rk li{margin-bottom:8px}
+</style>
+<section class="band" id="risk">
+<div class="wrap">
+<h2>리스크와 상방 요인</h2>
+<div class="rk">
+<div>
+<h3>하방</h3>
+<ul>
+<li>GPU 단가 하락: 2026년의 공급 부족이 풀리거나 신세대 출시로 구형 단가가 빠지면 IRR이 빠르게 무너집니다.</li>
+<li>사이트 파편화: 건물당 0.5~1MW에 머물면 사이트 수만 늘고 운영비와 고객 SLA 관리가 어려워집니다.</li>
+<li>자금조달: 투자등급 고객 계약이 늦어지면 비싼 대출이나 큰 지분 희석이 불가피합니다.</li>
+<li>건물주·규제: 소방·전기 인허가, 비상전원 허가, 임대차 조건 변경, 건물 매각 시 계약 승계.</li>
+<li>경쟁: Span·Akamai 같은 분산형 플레이어와 대형 neocloud의 토큰 단가 경쟁.</li>
+</ul>
+</div>
+<div>
+<h3>상방</h3>
+<ul>
+<li>앵커 계약: AI 랩·하이퍼스케일러의 다년 계약 1건이 금리와 확장 속도를 동시에 바꿉니다.</li>
+<li>사이트 대형화: 5~20MW 빌딩이 확보되면 운영 효율과 단가 협상력이 올라갑니다.</li>
+<li>추론 수요: 에이전트·음성·로보틱스 확산으로 도심 저지연 추론 수요가 커질 수 있습니다.</li>
+<li>건물주 측 가치: 공실 오피스의 순영업소득 보완, 폐열 회수, 탄소 규제 대응으로 좋은 사이트를 싸게 확보.</li>
+<li>창업팀: Lambda에서 GPU 클라우드를 키워본 경험과 Lambda CTO의 개인 투자.</li>
+</ul>
+</div>
+</div>
+<p class="note">이 페이지는 공개 자료와 가정에 기반한 추정이며 투자 권유가 아닙니다. 회사는 매출·단가·밸류에이션을 공개하지 않았습니다.</p>
+</div>
+</section>
+
+<style>
+#src{background:var(--soft)}
+#src ol{padding-left:1.6em;columns:2 26em;column-gap:40px;font-size:14px}
+#src li{margin-bottom:6px;break-inside:avoid}
+</style>
+<section class="band" id="src">
+<div class="wrap">
+<h2>출처</h2>
+<ol>
+<li><a href="https://www.unite.ai/perimeter-compute-raises-41m-seed-to-deploy-ai-inference-hubs/">Unite.AI: Perimeter Compute Raises $41M Seed</a></li>
+<li><a href="https://commercialobserver.com/2026/12/perimeter-compute-seed-round/">Commercial Observer: Perimeter Compute Launches With $41M Seed</a></li>
+<li><a href="https://vcnewsdaily.com/perimeter-compute/venture-capital-funding/xzdznqlnlc">VC News Daily: Perimeter Compute Score $41M Seed Round</a> · <a href="https://dealroom.co/news/180387-perimeter-compute-lands-41m-seed-to-put-gpus-in-idle-buildings/">Dealroom</a></li>
+<li><a href="https://www.latitudemedia.com/news/perimeter-compute-turn-spare-office-power-into-edge-ai-data-centers/">Latitude Media: spare office power into edge AI (2026.8)</a></li>
+<li><a href="https://perimetercompute.com/for-building-owners/">Perimeter Compute: For Building Owners</a></li>
+<li><a href="https://gridium.com/renting-the-panel-not-the-floorplate/">Gridium: Renting the Panel, not the Floorplate</a></li>
+<li><a href="https://www.supermicro.com/datasheet/Datasheet_Supermicro_NVIDIA_AI_Factories_HGX_B300.pdf">Supermicro HGX B300 datasheet</a></li>
+<li><a href="https://www.gigabyte.com/Enterprise/GIGAPOD-Pod-Scale/AI-AC-POD_NVIDIA-HGX-B300">GIGABYTE HGX B300 AI POD (공랭·수랭)</a></li>
+<li><a href="https://technologymagazine.com/company-reports/truss-data-centers-unlocking-americas-stranded-megawatts">Technology Magazine: TRUSS, stranded megawatts</a></li>
+<li><a href="https://en.kocpc.com.tw/?p=1065">KoCPC: SPAN XFRA 노드 사양</a></li>
+<li><a href="https://ai.info/news/perimeter-compute-41-million-seed-building-ai-hubs">AI.info: Perimeter Compute building-based AI hubs</a></li>
+<li><a href="https://inferencex.semianalysis.com/run/deepseek-r1-on-b200">SemiAnalysis InferenceX: DeepSeek R1 on B200</a> · <a href="https://inferencex.semianalysis.com/run/deepseek-v4-on-b200">DeepSeek V4 Pro on B200</a></li>
+<li><a href="https://blogs.nvidia.com/blog/blackwell-inferencemax-benchmark-results">NVIDIA: Blackwell InferenceMAX 결과 (Llama 3.3 70B)</a></li>
+<li><a href="https://ventureburn.com/perimeter-compute-raises-41m-ai-inference/">Ventureburn: Perimeter Compute Raises $41M</a></li>
+<li><a href="https://www.akamai.com/newsroom/press-release/2026/akamai-launches-ai-grid-intelligent-orchestration-for-distributed-inference-across-4400-edge-locations">Akamai: AI Grid, 4,400 edge locations</a></li>
+<li><a href="https://wiss.com/?p=23084">Wiss: Nvidia moves AI compute into homes</a></li>
+<li><a href="https://www.akamai.com/newsroom/press-release/2026/akamai-launches-ai-inference-service-and-agent-execution-environment">Akamai: AI Inference Service 출시</a></li>
+<li><a href="https://pv-magazine-usa.com/2026/09/24/rune-raises-40-million-series-a-to-build-on-site-off-grid-ai-data-centers-at-solar-facilities/">pv magazine: Rune $40M Series A</a></li>
+<li><a href="https://techcrunch.com/?p=3181881">TechCrunch: General Compute $100M Series A</a></li>
+<li><a href="https://www.bloomberg.com/news/articles/2025-07-24/founders-fund-microsoft-backed-armada-raises-131-million-for-ai-data-centers">Bloomberg: Armada raises $131M</a></li>
+<li><a href="https://fourweekmba.com/ai-how-much-does-it-cost-to-rent-an-h100-or-b200-gpu-per-hour/">FourWeekMBA: H100·B200 시간당 임대료 (2026.11)</a></li>
+<li><a href="https://cryptobriefing.com/nvidia-b200-gpu-rental-rates-surge/">Crypto Briefing: B200 임대료 3개월 74% 상승</a></li>
+<li><a href="https://getdeploying.com/gpus/nvidia-gb300">GetDeploying: GB300 가격</a></li>
+<li><a href="https://www.wing.vc/content/how-the-gpu-became-collateral">Wing VC: How the GPU Became Collateral</a></li>
+<li><a href="https://datacenterdynamics.com/en/news/sharon-ai-and-lambda-secure-gpu-backed-debt-funding">DCD: Sharon AI·Lambda GPU 담보 대출</a></li>
+<li><a href="https://www.datacenterdynamics.com/en/news/lambda-raises-926m-senior-secured-loan-facility/">DCD: Lambda $926M 대출 (SOFR+3.00%)</a></li>
+<li><a href="https://newsletter.semianalysis.com/i/204512487/how-nvidias-backstops-are-structured">SemiAnalysis: Nvidia GPU Debt Backstop</a></li>
+<li><a href="https://carta.com/data/linkedin-vc-fundraising-benchmarks-2026/">Carta: VC 라운드 벤치마크 2026</a></li>
+<li><a href="https://de.marketscreener.com/kurs/aktie/COREWEAVE-INC-185380761/bewertung/">MarketScreener: CoreWeave 밸류에이션 컨센서스</a></li>
+<li><a href="https://www.forex.com/en/news-and-analysis/lambda-ipo-everything-you-need-to-know-about-lambda/">Forex.com: Lambda IPO 정리 (2026.12)</a></li>
+<li><a href="https://koreascience.or.kr/article/JAKO200502637300646.page">조명·전기설비학회: 사무소용 빌딩 수용률 기준 연구 (54개 빌딩)</a></li>
+<li><a href="https://koreascience.kr/article/JAKO201625059046727.pdf">변압기 부하율 조사 및 추정 (795대)</a></li>
+<li><a href="https://www.kimchang.com/ko/insights/detail.kc?idx=35319">김앤장: 전력계통영향평가 운영규정</a></li>
+<li><a href="https://www.lawtimes.co.kr/news/articleViewAmp.html?idxno=230290">법률신문(율촌): 운영규정 시행 법적 쟁점 (2026.11)</a></li>
+</ol>
+</div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const F=[
+['t','기술','site_mw','사이트당 여유 전력',1,'MW',0.1,'회사 목표 0.5~20MW'],
+['t','기술','pue','PUE (오버헤드 계수)',1.25,'배',0.05,'건물 냉수·공조 사용'],
+['t','기술','node_kw','8-GPU 서버 전력',14,'kW',0.5,'공랭 HGX B300급'],
+['t','기술','gpn','서버당 GPU',8,'장',1,''],
+['t','기술','hbm','GPU당 HBM',288,'GB',1,'B300 288GB, B200 180GB'],
+['t','기술','tps','GPU당 처리량',4000,'tok/s',100,'사용자당 50tok/s 기준'],
+['t','기술','tpu','사용자당 속도',50,'tok/s',5,'대화형 체감 속도'],
+['t','기술','load','평균 부하율',60,'%',5,'토큰 처리량 기준'],
+['f','단가·비용','capex_gpu','GPU당 투자비',70000,'$',1000,'회사: MW당 약 $35M'],
+['f','단가·비용','fitout','개조비',2.5,'$M/MW',0.1,'전기·냉각·인허가'],
+['f','단가·비용','price','GPU 시간 단가',5,'$/hr',0.1,'B200 온디맨드 $7.7~8.6'],
+['f','단가·비용','decay','연간 단가 하락',10,'%',1,'코호트 연차별 적용'],
+['f','단가·비용','util','판매 가동률',80,'%',1,''],
+['f','단가·비용','elec','전력 단가',0.18,'$/kWh',0.01,'대도시 상업용 가정'],
+['f','단가·비용','share','건물주 수익배분',8,'%',1,'비공개, 가정'],
+['f','단가·비용','rent','건물주 임대료',40,'$/kW·월',5,'비공개, 가정'],
+['f','단가·비용','other','기타 운영비',8,'% 매출',1,'인력·망·보험'],
+['d','자금·회계','life','GPU 수명',5,'년',1,''],
+['d','자금·회계','resid','잔존가치',10,'% GPU비',1,''],
+['d','자금·회계','ltv','대출 비율 (LTV)',70,'% GPU비',5,'GPU 담보대출'],
+['d','자금·회계','rate','대출 금리',9,'%',0.25,'IG 6.8% ~ 비IG 10%'],
+['d','자금·회계','disc','사이트 할인율',12,'%',1,'NPV용'],
+['d','자금·회계','sga0','본사 비용 2027',6,'$M',0.5,''],
+['d','자금·회계','sgag','본사 비용 증가율',60,'%/년',5,''],
+['g','확장·밸류에이션','r0','2027년 말 누적',10,'MW',1,'CEO: 내년 수십 MW'],
+['g','확장·밸류에이션','r1','2028년 말 누적',35,'MW',1,''],
+['g','확장·밸류에이션','r2','2029년 말 누적',75,'MW',1,''],
+['g','확장·밸류에이션','r3','2030년 말 누적',120,'MW',1,''],
+['g','확장·밸류에이션','r4','2031년 말 누적',160,'MW',1,''],
+['g','확장·밸류에이션','exit','엑시트 연차 (1=2027)',3,'년차',1,'1~5'],
+['g','확장·밸류에이션','mult','EV/EBITDA 배수',7,'배',0.5,'CoreWeave 약 7~13배'],
+['g','확장·밸류에이션','p','성공 확률',50,'%',5,''],
+['g','확장·밸류에이션','hurdle','VC 요구수익률',35,'%',1,'현재가치 할인'],
+['g','확장·밸류에이션','hlate','후속 라운드 요구수익률',25,'%',1,'희석 계산용'],
+['g','확장·밸류에이션','seed','보유 현금 (시드)',41,'$M',1,''],
+];
+const DEF=Object.fromEntries(F.map(f=>[f[2],f[4]]));
+const SC={
+ Bear:{site_mw:1,pue:1.25,elec:0.18,r0:3,r1:8,r2:15,r3:22,r4:30,price:3.8,decay:15,util:70,mult:5},
+ Base:{site_mw:1,pue:1.25,elec:0.18,r0:10,r1:35,r2:75,r3:120,r4:160,price:5,decay:10,util:80,mult:7},
+ Bull:{site_mw:1,pue:1.25,elec:0.18,r0:25,r1:80,r2:160,r3:240,r4:300,price:5.8,decay:8,util:85,mult:9},
+ Korea:{site_mw:0.6,pue:1.35,elec:0.13,r0:3,r1:10,r2:25,r3:40,r4:60,price:5,decay:10,util:80,mult:7}
+};
+const NOTE={Bear:'Bear: 2029년 15MW, GPU 시간당 $3.8(연 15% 하락), 가동률 70%, EV/EBITDA 5배.',Base:'Base: 2029년 75MW, GPU 시간당 $5.0, 가동률 80%, EV/EBITDA 7배.',Bull:'Bull: 2029년 160MW, GPU 시간당 $5.8(연 8% 하락), 가동률 85%, EV/EBITDA 9배.',Korea:'한국: 사이트 0.6MW, PUE 1.35, 전기 $0.13/kWh(약 180원), 2031년 60MW. 단가·가동률은 Base와 같음.'};
+const KEY='pc-sim-v1';
+let V={...DEF},hist=[];
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&typeof s==='object')for(const k in DEF)if(Number.isFinite(+s[k]))V[k]=+s[k]}catch(e){}
+
+const groups=[['t','기술 입력'],['f','단가·비용 입력'],['d','자금·회계 입력'],['g','확장·밸류에이션 입력']];
+$('#sheets').innerHTML=groups.map(([g,name])=>`<div class="sheet"><h4>${name}</h4><table><tbody>${F.filter(f=>f[0]===g).map(f=>`<tr><td><label for="in-${f[2]}">${f[3]}</label>${f[7]?`<div class="why">${f[7]}</div>`:''}</td><td class="num"><input id="in-${f[2]}" type="number" inputmode="decimal" step="${f[6]}" data-k="${f[2]}"></td><td class="u">${f[5]}</td></tr>`).join('')}</tbody></table></div>`).join('');
+
+function fill(){for(const k in V){const el=document.getElementById('in-'+k);if(el)el.value=V[k]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(V))}catch(e){}}
+
+function P(v){return{site_mw:v.site_mw,pue:v.pue,node_kw:v.node_kw,gpn:v.gpn,hbm:v.hbm,tps:v.tps,tpu:v.tpu,load:v.load/100,capex_gpu:v.capex_gpu,fitout:v.fitout*1e6,price:v.price,decay:v.decay/100,util:v.util/100,elec:v.elec,share:v.share/100,rent:v.rent,other:v.other/100,life:Math.max(1,Math.round(v.life)),resid:v.resid/100,ltv:v.ltv/100,rate:v.rate/100,disc:v.disc/100,sga0:v.sga0*1e6,sgag:v.sgag/100,ramp:[v.r0,v.r1,v.r2,v.r3,v.r4],exit:Math.min(5,Math.max(1,Math.round(v.exit))),mult:v.mult,p:v.p/100,hurdle:v.hurdle/100,hlate:v.hlate/100,seed:v.seed*1e6}}
+
+function tech(a){const it=a.site_mw*1000/a.pue;const nodes=a.node_kw>0?Math.floor(it/a.node_kw):0;const gpus=nodes*a.gpn;const peak=gpus*a.tps;return{it,nodes,gpus,hbm:gpus*a.hbm/1000,peak,streams:a.tpu>0?peak/a.tpu:0,day:peak*a.load*86400,mtok:a.tps*a.load>0?a.price/(a.tps*a.load*3600/1e6):0}}
+function irr(c){let lo=-0.99,hi=5;const f=r=>c.reduce((s,x,i)=>s+x/(1+r)**i,0);if(f(lo)*f(hi)>0)return NaN;for(let k=0;k<200;k++){const m=(lo+hi)/2;if(f(lo)*f(m)<=0)hi=m;else lo=m}return(lo+hi)/2}
+function pmtOf(d,r,n){return r>0?d*r/(1-(1+r)**-n):d/n}
+function powerCost(mw,a){return mw*1000*8760*a.elec*(0.85+0.15*a.util)}
+function unit(a){const t=tech(a);const gc=t.gpus*a.capex_gpu;const capex=gc+a.fitout*a.site_mw;const rows=[];
+ for(let y=0;y<a.life;y++){const p=a.price*(1-a.decay)**y;const rev=t.gpus*p*8760*a.util;const power=powerCost(a.site_mw,a);const land=rev*a.share+a.rent*a.site_mw*1000*12;const other=rev*a.other;rows.push({p,rev,power,land,other,ebitda:rev-power-land-other})}
+ const res=gc*a.resid;const u=[-capex,...rows.map(r=>r.ebitda)];u[u.length-1]+=res;
+ const debt=a.ltv*gc;const pmt=pmtOf(debt,a.rate,a.life);const l=[-(capex-debt),...rows.map(r=>r.ebitda-pmt)];l[l.length-1]+=res;
+ const npv=u.reduce((s,x,i)=>s+x/(1+a.disc)**i,0);let cum=-capex,pb=null;rows.forEach((r,i)=>{if(pb===null&&cum+r.ebitda>=0&&r.ebitda>0)pb=i+(-cum)/r.ebitda;cum+=r.ebitda});
+ return{t,capex,gc,rows,uirr:irr(u),lirr:irr(l),npv,pb}}
+function company(a){const t=tech(a);const gpm=a.site_mw>0?t.gpus/a.site_mw:0;const n=a.ramp.length;
+ const adds=a.ramp.map((m,i)=>Math.max(0,i?m-a.ramp[i-1]:m));let tr=[];const out=[];
+ for(let y=0;y<n;y++){let rev=0,power=0,land=0,other=0;
+  for(let c=0;c<=y;c++){const mw=adds[c];if(mw<=0)continue;const age=y-c;if(age>=a.life)continue;const fr=age===0?0.5:1;const p=a.price*(1-a.decay)**age;const r=mw*gpm*p*8760*a.util*fr;rev+=r;power+=powerCost(mw,a)*fr;land+=r*a.share+a.rent*mw*1000*12*fr;other+=r*a.other}
+  const sga=a.sga0*(1+a.sgag)**y;const ebitda=rev-power-land-other-sga;const gcap=adds[y]*gpm*a.capex_gpu;const capex=gcap+adds[y]*a.fitout;
+  let dep=0;for(let c=0;c<=y;c++){const g=adds[c]*gpm*a.capex_gpu*(1-a.resid)+adds[c]*a.fitout;const age=y-c;if(age<a.life)dep+=g/a.life*(age===0?0.5:1)}
+  const nd=a.ltv*gcap;let intr=0,prin=0;tr=tr.map(([b,pm])=>{const i=b*a.rate;const pr=Math.min(b,pm-i);intr+=i;prin+=pr;return[b-pr,pm]});
+  if(nd>0){tr.push([nd,pmtOf(nd,a.rate,a.life)]);intr+=nd*a.rate*0.5}
+  const debt=tr.reduce((s,x)=>s+x[0],0);const fcfe=ebitda-intr-prin-capex+nd;
+  out.push({year:2027+y,mw:a.ramp[y],gpus:a.ramp[y]*gpm,rev,power,land,other,sga,ebitda,dep,int:intr,ebt:ebitda-dep-intr,capex,nd,prin,debt,fcfe})}
+ let cum=0,mn=0;out.forEach(r=>{cum+=r.fcfe;r.cum=cum;mn=Math.min(mn,cum)});
+ const ex=out[a.exit-1];const ev=Math.max(ex.ebitda,0)*a.mult;const eq=ev-ex.debt;
+ const need=-Math.min(0,...out.slice(0,a.exit).map(r=>r.cum));const add=Math.max(0,need-a.seed);
+ const fo=eq>0?Math.min(0.95,add*(1+a.hlate)**(a.exit/2)/eq):0.95;const ret=1-fo;
+ const pv=Math.max(eq,0)*a.p*ret/(1+a.hurdle)**a.exit;
+ return{rows:out,ex,ev,eq,need,add,ret,pv,need5:-mn}}
+
+const n0=x=>Math.round(x).toLocaleString('en-US');
+const n1=x=>x.toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:1});
+const M=x=>(x<0?'-':'')+'$'+n1(Math.abs(x)/1e6)+'M';
+const BIG=x=>{const a=Math.abs(x),s=x<0?'-':'';return a>=1e9?s+'$'+(a/1e9).toFixed(2)+'B':s+'$'+n1(a/1e6)+'M'};
+const PCT=x=>Number.isFinite(x)?(x*100).toFixed(1)+'%':'계산 불가';
+const kp=(v,l,hot)=>`<div${hot?' class="hot"':''}><b>${v}</b><span>${l}</span></div>`;
+const seedLo=()=>V.seed*1e6/0.25,seedHi=()=>V.seed*1e6/0.18;
+
+function render(){
+ const a=P(V);const u=unit(a);const t=u.t;const c=company(a);
+ $('#kTech').innerHTML=[kp(n0(t.it)+' kW','IT 전력'),kp(n0(t.nodes)+'대','8-GPU 서버'),kp(n0(t.gpus)+'장','GPU'),kp(n0(t.hbm)+' TB','HBM 합계'),kp((t.peak/1e6).toFixed(2)+'M','최대 tok/s'),kp(n0(t.streams),'동시 스트림'),kp(n0(t.day/1e9)+'B','하루 토큰 (부하율 반영)'),kp('$'+t.mtok.toFixed(3),'구매자 원가 $/백만 토큰')].join('');
+ $('#kUnit').innerHTML=[kp(M(u.capex),'사이트 투자비'),kp(PCT(u.uirr),'무레버리지 IRR',u.uirr<a.disc),kp(PCT(u.lirr),'레버리지 IRR (지분)'),kp(M(u.npv),'NPV @ 할인율'),kp(u.pb===null?'5년 내 불가':u.pb.toFixed(1)+'년','투자 회수 기간',u.pb===null)].join('');
+ const yrs=u.rows.map((r,i)=>i+1);
+ const ur=[['GPU 단가 $/hr',r=>'$'+r.p.toFixed(2)],['매출',r=>M(r.rev)],['전력비',r=>M(-r.power)],['건물주 지급',r=>M(-r.land)],['기타 운영비',r=>M(-r.other)],['EBITDA',r=>M(r.ebitda)],['EBITDA 마진',r=>r.rev>0?PCT(r.ebitda/r.rev):'-']];
+ $('#tUnit').innerHTML=`<thead><tr><th>항목</th>${yrs.map(y=>`<th class="num">${y}년차</th>`).join('')}</tr></thead><tbody>${ur.map(([l,f])=>`<tr><td>${l}</td>${u.rows.map(r=>`<td class="num">${f(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+ const cr=[['누적 사이트 전력 (MW)',r=>n0(r.mw)],['GPU 수',r=>n0(r.gpus)],['매출',r=>M(r.rev)],['EBITDA (본사비 차감)',r=>M(r.ebitda)],['감가상각',r=>M(-r.dep)],['이자',r=>M(-r.int)],['세전이익',r=>M(r.ebt)],['설비투자',r=>M(-r.capex)],['신규 대출',r=>M(r.nd)],['원금 상환',r=>M(-r.prin)],['기말 부채',r=>M(r.debt)],['주주 현금흐름 (FCFE)',r=>M(r.fcfe)],['누적 FCFE',r=>M(r.cum)]];
+ $('#tCo').innerHTML=`<thead><tr><th>항목</th>${c.rows.map(r=>`<th class="num">${r.year}</th>`).join('')}</tr></thead><tbody>${cr.map(([l,f])=>`<tr><td>${l}</td>${c.rows.map(r=>`<td class="num">${f(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+ const mx=Math.max(1,...c.rows.map(r=>r.rev));
+ $('#cCo').innerHTML=c.rows.map(r=>`<div class="crow"><b>${r.year}</b><div class="cbars"><div class="cb r" style="width:${Math.max(0,r.rev/mx*100)}%" data-tip="${r.year} 매출 ${BIG(r.rev)}"></div><div class="cb e" style="width:${Math.max(0,r.ebitda/mx*100)}%" data-tip="${r.year} EBITDA ${BIG(r.ebitda)}"></div><small>매출 ${BIG(r.rev)} · EBITDA ${BIG(r.ebitda)} · 누적 ${n0(r.mw)}MW</small></div></div>`).join('');
+ $('#kVal').innerHTML=[kp(BIG(c.ev),c.ex.year+'년 기업가치'),kp(BIG(c.eq),c.ex.year+'년 지분가치'),kp(BIG(c.need5),'5년 누적 필요 자기자본',true),kp(BIG(c.pv),'현재 지분가치 (기존 주주)',true),kp(BIG(seedLo())+'~'+BIG(seedHi()).replace('$',''),'시드 post-money 추정')].join('');
+ const vr=[[c.ex.year+'년 EBITDA',BIG(c.ex.ebitda)],['× EV/EBITDA 배수',V.mult+'배'],['= 기업가치 (EV)',BIG(c.ev)],['− 기말 부채',BIG(c.ex.debt)],['= 지분가치',BIG(c.eq)],['엑시트까지 필요한 자기자본',BIG(c.need)],['− 보유 현금(시드)',BIG(a.seed)],['= 추가 조달 필요액',BIG(c.add)],['후속 라운드 후 기존 주주 잔존 비율',(c.ret*100).toFixed(1)+'%'],['× 성공 확률',V.p+'%'],['÷ (1+요구수익률)^연수',(1+a.hurdle).toFixed(2)+'^'+a.exit],['= 현재 지분가치',BIG(c.pv)]];
+ $('#tVal').innerHTML=`<tbody>${vr.map(([l,v])=>`<tr><td>${l}</td><td class="num">${v}</td></tr>`).join('')}</tbody>`;
+ const ps=[3.5,4,4.5,5,5.5,6,6.5],us=[60,70,80,90];
+ const cp=ps.reduce((b,p)=>Math.abs(p-V.price)<Math.abs(b-V.price)?p:b,ps[0]),cu=us.reduce((b,x)=>Math.abs(x-V.util)<Math.abs(b-V.util)?x:b,us[0]);
+ const cell=(p,x)=>{const r=unit(P({...V,price:p,util:x})).uirr;let bg='transparent';if(Number.isFinite(r)){if(r>=a.disc)bg=`color-mix(in srgb,var(--s1) ${Math.min(55,15+(r-a.disc)*200)}%,transparent)`;else if(r<0)bg=`color-mix(in srgb,var(--s2) ${Math.min(55,15+(-r)*200)}%,transparent)`}return`<td class="${p===cp&&x===cu?'cur':''}" style="background:${bg}">${PCT(r)}</td>`};
+ $('#tGrid').innerHTML=`<thead><tr><th>단가 \\ 가동률</th>${us.map(x=>`<th>${x}%</th>`).join('')}</tr></thead><tbody>${ps.map(p=>`<tr><th>$${p.toFixed(1)}</th>${us.map(x=>cell(p,x)).join('')}</tr>`).join('')}</tbody>`;
+ const sc=Object.keys(SC).find(k=>Object.entries(SC[k]).every(([kk,vv])=>V[kk]===vv));
+ document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===sc)));
+ $('#scNote').textContent=sc?NOTE[sc]:'사용자 정의: 시나리오 프리셋에서 바뀐 입력이 있습니다.';
+ const pr=$('#preset');pr.value=[...pr.options].some(o=>+o.value===V.tps)?String(V.tps):'';
+ window.__csv=[['항목',...c.rows.map(r=>r.year)].join(','),...cr.map(([l,f])=>[l,...c.rows.map(r=>f(r).replace(/[$M,]/g,''))].join(','))].join('\n');
+}
+function setV(nv){hist.push({...V});if(hist.length>50)hist.shift();V=nv;fill();save();render()}
+
+// static report bars
+$('#krBars').innerHTML=[['중소형 빌딩 (1만㎡ 이하)',0.2,0.5],['대형 오피스 (3만㎡급)',0.7,1.2],['대학·병원·통신국사',1,3]].map(([l,lo,hi])=>`<div class="br"><span>${l}</span><div><div class="bt"><div class="bf" style="margin-left:${lo/3*100}%;width:${(hi-lo)/3*100}%;border-radius:4px"></div></div><span class="bv">여유 약 ${lo<1?lo*1000+'kW':lo+'MW'}~${hi<1?hi*1000+'kW':hi+'MW'} (추정)</span></div></div>`).join('');
+const tp=[['Llama 3.3 70B (dense)',10000],['DeepSeek R1 (671B MoE)',4610],['DeepSeek V4 Pro (1.6T MoE)',1599]];
+$('#tputBars').innerHTML=tp.map(([l,x])=>{const d=x*456*0.6*86400/1e8;return`<div class="br"><span>${l}<br><small>GPU당 ${n0(x)} tok/s</small></span><div><div class="bt"><div class="bf" style="width:${x/tp[0][1]*100}%"></div></div><span class="bv">하루 약 ${n0(d)}억 토큰</span></div></div>`}).join('');
+{const u=unit(P(DEF)).rows[0];const it=[['전력비',u.power],['건물주 지급',u.land],['기타 운영비',u.other],['EBITDA',u.ebitda]];
+$('#unitBars').innerHTML=it.map(([l,x])=>`<div class="br"><span>${l}</span><div><div class="bt"><div class="bf" style="width:${x/u.rev*100}%;${l==='EBITDA'?'background:var(--red)':''}"></div></div><span class="bv">${M(x)} · 매출의 ${(x/u.rev*100).toFixed(0)}%</span></div></div>`).join('')}
+
+document.getElementById('sheets').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;const x=parseFloat(e.target.value);if(!Number.isFinite(x))return;hist.push({...V});if(hist.length>50)hist.shift();V={...V,[k]:x};save();render()});
+document.querySelectorAll('[data-s]').forEach(b=>b.addEventListener('click',()=>setV({...V,...SC[b.dataset.s]})));
+$('#preset').addEventListener('change',e=>{if(e.target.value)setV({...V,tps:+e.target.value})});
+$('#undo').addEventListener('click',()=>{if(!hist.length)return;V=hist.pop();fill();save();render()});
+$('#copy').addEventListener('click',async()=>{const b=$('#copy');try{await navigator.clipboard.writeText(window.__csv);b.textContent='복사됨';setTimeout(()=>b.textContent='CSV 복사',1500)}catch(e){$('#csvText').value=window.__csv;$('#csvBox').hidden=false;$('#csvBox').open=true}});
+const tip=$('#tip');
+document.addEventListener('pointermove',e=>{const el=e.target.closest&&e.target.closest('[data-tip]');if(!el){tip.style.opacity=0;return}tip.textContent=el.dataset.tip;tip.style.opacity=1;tip.style.left=Math.min(innerWidth-180,e.clientX+12)+'px';tip.style.top=(e.clientY+14)+'px'});
+fill();render();
+window.__model={P,tech,unit,company,DEF,SC};
+}
+</script>
+</body>
+</html>
