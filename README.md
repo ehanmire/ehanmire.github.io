@@ -12,6 +12,7 @@
 | `publish/perimeter-compute-analysis/` | Perimeter Compute 분석 | 저장소 ehanmire/perimeter-compute-analysis |
 | `publish/f-router-record/` | f-router RouterArena 리더보드 기록 | 비공개 프로젝트 llm-router2 의 records/routerarena/ (대기 PR 순위 예상 부분은 뺀 공개본) |
 | `publish/f-router-routing/` | f-router-v2 라우팅 설명서 | 같은 곳 |
+| `publish/gpu-grid-power-sim/` | GPU 데이터센터 전력 스윙 시뮬레이터 | 비공개 저장소 ehanmire/gpu-grid-power-sim 의 Python 계산 코어를 JavaScript 로 옮김 |
 
 ## 새 작업물 올리기
 

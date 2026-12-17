@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPU 전력 스윙 시뮬레이터</title>
+<meta name="description" content="GPU 학습 데이터센터의 전력 출렁임이 전력망 주파수에 주는 영향과 필요한 배터리를 계산하는 학습용 시뮬레이터">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: 위에 요약과 4단계 그림, 가운데 시뮬레이터(왼쪽 입력, 오른쪽 단계별 결과), 아래 비교표, 설명, 방법론. */
+:root{
+  --bg:#f7f6f2;--card:#ffffff;--ink:#1c1b19;--sub:#5d5a53;--line:#e2dfd6;--grid:#ecebe6;--axis:#c2c2c2;--acc:#c2541b;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;
+  --good:#0aac23;--warn:#fbb315;--crit:#dc3c3d;--good-ink:#006c10;--warn-ink:#8a5a00;--crit-ink:#b42324;
+  --good-bg:#e9f7ec;--warn-bg:#fff5dc;--crit-bg:#fdeaea;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121211;--card:#1b1b19;--ink:#eceae4;--sub:#a5a197;--line:#33312c;--grid:#2a2926;--axis:#474747;--acc:#f08a4b;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --good:#0aac23;--warn:#fbb315;--crit:#eb6263;--good-ink:#53c556;--warn-ink:#fbc94d;--crit-ink:#f08b8b;
+  --good-bg:#15281a;--warn-bg:#2d2512;--crit-bg:#331a1a;
+}}
+:root[data-theme="dark"]{
+  --bg:#121211;--card:#1b1b19;--ink:#eceae4;--sub:#a5a197;--line:#33312c;--grid:#2a2926;--axis:#474747;--acc:#f08a4b;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --good:#0aac23;--warn:#fbb315;--crit:#eb6263;--good-ink:#53c556;--warn-ink:#fbc94d;--crit-ink:#f08b8b;
+  --good-bg:#15281a;--warn-bg:#2d2512;--crit-bg:#331a1a;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "IBM Plex Sans KR",system-ui,sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:40px 16px 64px}
+.eyebrow{font:500 12px/1 "Space Grotesk",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--sub)}
+.eyebrow a{color:inherit}
+h1{font:700 32px/1.2 "Space Grotesk","IBM Plex Sans KR",sans-serif;margin:10px 0 10px}
+h2{font:700 20px/1.3 "Space Grotesk","IBM Plex Sans KR",sans-serif;margin:40px 0 12px}
+h2 small,h3 small{font:400 13px "IBM Plex Sans KR",sans-serif;color:var(--sub);margin-left:6px}
+h3{font-size:16px;margin:0 0 10px}
+.lead{font-size:17px;max-width:780px;margin:0 0 8px}
+.note{color:var(--sub);font-size:13px}
+.mono{font-family:"IBM Plex Mono",monospace}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px}
+/* 4 steps */
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+.step{position:relative}
+.step b{display:block;font-size:15px}
+.step .f{font-family:"IBM Plex Mono",monospace;font-size:12.5px;color:var(--sub);margin-top:6px}
+.step .no{font:700 13px "Space Grotesk",sans-serif;color:var(--acc)}
+@media (max-width:820px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:460px){.steps{grid-template-columns:1fr}}
+/* simulator */
+.sim{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.sim{grid-template-columns:1fr}}
+.controls{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:900px){.controls{position:static;max-height:none}}
+.controls fieldset{border:0;margin:0 0 14px;padding:0}
+.controls legend{font:700 14px "IBM Plex Sans KR",sans-serif;padding:0;margin-bottom:6px}
+.ctl{margin:8px 0 12px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.ctl label output{font-family:"IBM Plex Mono",monospace;font-size:13px}
+.ctl input[type=range]{width:100%;accent-color:var(--acc)}
+.ctl select,.ctl input[type=number]{width:100%;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.seg{display:flex;gap:6px}
+.seg label{flex:1;display:block;text-align:center;border:1px solid var(--line);border-radius:6px;padding:6px 4px;cursor:pointer;font-size:13.5px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+span{font-weight:700}
+.seg label:has(input:checked){border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.seg input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.btn{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink);cursor:pointer}
+.results{display:grid;gap:14px}
+.verdict{display:flex;gap:14px;align-items:center;border-radius:10px;padding:14px 18px;border:1px solid var(--line)}
+.verdict .ic{width:34px;height:34px;flex:none}
+.verdict b{font-size:18px}
+.verdict.good{background:var(--good-bg)}.verdict.good b{color:var(--good-ink)}
+.verdict.warn{background:var(--warn-bg)}.verdict.warn b{color:var(--warn-ink)}
+.verdict.crit{background:var(--crit-bg)}.verdict.crit b{color:var(--crit-ink)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.tiles.t3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:560px){.tiles,.tiles.t3{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.tile .k{font-size:12.5px;color:var(--sub)}
+.tile .v{font:700 22px/1.25 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
+.tile .h{font-size:12px;color:var(--sub);font-family:"IBM Plex Mono",monospace}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--sub);font:11.5px "IBM Plex Sans KR",sans-serif}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin:6px 0}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.legend i.ln{height:3px;border-radius:2px;vertical-align:3px;width:16px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12.5px;box-shadow:0 2px 10px rgba(0,0,0,.12);white-space:nowrap;opacity:0;transition:opacity .08s;z-index:2}
+.tip.on{opacity:1}
+.tip b{font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:500;color:var(--sub);font-size:12.5px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.me td{font-weight:700}
+.scroll{overflow-x:auto}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;padding:1px 8px;border-radius:10px}
+.pill.good{background:var(--good-bg);color:var(--good-ink)}.pill.warn{background:var(--warn-bg);color:var(--warn-ink)}.pill.crit{background:var(--crit-bg);color:var(--crit-ink)}
+details{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:var(--card)}
+details summary{cursor:pointer;font-weight:500}
+details[open] summary{margin-bottom:6px}
+details ul{margin:6px 0;padding-left:20px}
+.formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px 12px;overflow-x:auto;white-space:pre}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+footer{margin-top:40px;color:var(--sub);font-size:13px;border-top:1px solid var(--line);padding-top:16px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div class="eyebrow"><a href="../">작업물 모음</a> · 시뮬레이터</div>
+<h1>GPU 데이터센터 전력 스윙 시뮬레이터</h1>
+<p class="lead">GPU 학습 데이터센터에서는 수만 개 GPU가 같은 박자로 계산과 통신을 오갑니다. 그래서 전력이 한꺼번에 오르내립니다. 이 페이지는 그 출렁임(스윙)이 전력망 주파수를 얼마나 빨리 흔드는지 계산하고, 그것을 막으려면 배터리가 얼마나 필요한지 보여 줍니다.</p>
+<p class="note">xAI Colossus 같은 대형 학습 데이터센터가 겪은 전력망 문제를 비전공자도 단계별로 이해하도록 만든 학습용 도구입니다. 1단계 근사식만 씁니다. 정밀한 시간 변화, 경제성, 고조파, 전압은 다루지 않습니다.</p>
+
+<div class="steps">
+  <div class="card step"><span class="no">① 전력 가계부</span><b>받는 전력 중 GPU 몫</b><div class="f">IT = 수전 ÷ PUE<br>GPU = IT × 비중</div></div>
+  <div class="card step"><span class="no">② 스윙</span><b>얼마나, 얼마나 빨리 빠지나</b><div class="f">ΔP = (피크 − 저부하) × 동기화<br>dP/dt = ΔP ÷ 전이시간</div></div>
+  <div class="card step"><span class="no">③ 계통 영향</span><b>주파수가 흔들리는 속도</b><div class="f">ROCOF = (ΔP ÷ 계통) × f0 ÷ 2H</div></div>
+  <div class="card step"><span class="no">④ 완화</span><b>배터리가 받아 줄 양</b><div class="f">배터리 = max(0, ΔP − 허용ΔP)</div></div>
+</div>
+
+<h2>시뮬레이터 <small>왼쪽 값을 바꾸면 오른쪽이 바로 다시 계산됩니다</small></h2>
+<div class="sim">
+  <form class="card controls" id="f" onsubmit="return false">
+    <fieldset><legend>① 데이터센터</legend>
+      <div class="ctl"><label for="intake">수전용량 (MW)<output id="o-intake"></output></label><input type="range" id="intake" min="80" max="120" step="1" value="100"></div>
+      <div class="ctl"><label for="pue">PUE<output id="o-pue"></output></label><input type="range" id="pue" min="1.05" max="1.40" step="0.01" value="1.15"></div>
+      <div class="ctl"><label for="share">IT 중 학습 GPU 비중<output id="o-share"></output></label><input type="range" id="share" min="0.70" max="0.80" step="0.01" value="0.75"></div>
+      <div class="ctl"><label for="gpu">GPU / 랙 종류</label><select id="gpu"></select></div>
+    </fieldset>
+    <fieldset><legend>② 스윙</legend>
+      <div class="ctl seg" role="radiogroup" aria-label="시나리오">
+        <label><input type="radio" name="scen" value="sync_step" checked><span>동기화 스텝</span></label>
+        <label><input type="radio" name="scen" value="job_halt"><span>급정지(최악)</span></label>
+      </div>
+      <div class="ctl"><label for="sync">동기화 비율<output id="o-sync"></output></label><input type="range" id="sync" min="0" max="1" step="0.05" value="1"></div>
+      <div class="ctl"><label for="low">저부하 비율 (저부하 ÷ 피크)<output id="o-low"></output></label><input type="range" id="low" min="0" max="0.95" step="0.05" value="0.4"></div>
+      <div class="ctl"><label for="trans">전이시간 (초)<output id="o-trans"></output></label><input type="range" id="trans" min="0.05" max="2" step="0.05" value="0.5"></div>
+    </fieldset>
+    <fieldset><legend>③ 계통</legend>
+      <div class="ctl"><label for="capP">계통 규모</label><select id="capP">
+        <option value="70000">전국 계통 (약 70,000 MW)</option>
+        <option value="20000">345kV 모선 (약 20,000 MW)</option>
+        <option value="5000" selected>154kV 말단 (약 5,000 MW)</option>
+        <option value="custom">직접 입력</option></select></div>
+      <div class="ctl" id="capC" hidden><label for="cap">계통 규모 (MW)</label><input type="number" id="cap" min="100" max="200000" step="500" value="5000"></div>
+      <div class="ctl"><label for="hP">관성 H</label><select id="hP">
+        <option value="5">전통 계통 (5.0초)</option>
+        <option value="4" selected>혼합 (4.0초)</option>
+        <option value="2.5">저관성 미래, 약한 계통 (2.5초)</option>
+        <option value="custom">직접 입력</option></select></div>
+      <div class="ctl" id="hC" hidden><label for="h">관성상수 H (초)<output id="o-h"></output></label><input type="range" id="h" min="1" max="10" step="0.5" value="4"></div>
+      <div class="ctl"><label for="f0">정격주파수</label><select id="f0"><option value="60" selected>60 Hz</option><option value="50">50 Hz</option></select></div>
+      <div class="ctl"><label for="lim">ROCOF 한계 (Hz/s)<output id="o-lim"></output></label><input type="range" id="lim" min="0.1" max="2" step="0.1" value="0.5"></div>
+    </fieldset>
+    <fieldset><legend>④ 완화</legend>
+      <div class="ctl"><label for="tgt">목표 ROCOF (Hz/s)<output id="o-tgt"></output></label><input type="range" id="tgt" min="0.1" max="2" step="0.1" value="0.5"></div>
+      <div class="ctl"><label for="ride">버티는 시간 (초)</label><input type="number" id="ride" min="1" max="3600" step="30" value="300"></div>
+    </fieldset>
+    <button type="button" class="btn" id="reset">처음 값으로</button>
+  </form>
+
+  <div class="results">
+    <div class="verdict" id="verdict" role="status" aria-live="polite"></div>
+
+    <section class="card">
+      <h3>① 전력 가계부</h3>
+      <div class="tiles">
+        <div class="tile"><div class="k">IT 전력</div><div class="v" id="r-it"></div><div class="h">수전 ÷ PUE, MW</div></div>
+        <div class="tile"><div class="k">냉각과 손실</div><div class="v" id="r-cool"></div><div class="h">수전 − IT, MW</div></div>
+        <div class="tile"><div class="k">GPU 전력</div><div class="v" id="r-gpu"></div><div class="h">IT × 비중, MW</div></div>
+        <div class="tile"><div class="k" id="r-unitk"></div><div class="v" id="r-cnt"></div><div class="h">GPU 전력 ÷ 대당 피크</div></div>
+      </div>
+      <div class="legend" id="lg-budget"></div>
+      <div class="chart" id="c-budget"></div>
+    </section>
+
+    <section class="card">
+      <h3>② 스윙</h3>
+      <div class="tiles t3">
+        <div class="tile"><div class="k">ΔP 스윙</div><div class="v" id="r-dp"></div><div class="h" id="r-dph"></div></div>
+        <div class="tile"><div class="k">dP/dt 변동속도</div><div class="v" id="r-rate"></div><div class="h">ΔP ÷ 전이시간, MW/s</div></div>
+        <div class="tile"><div class="k">피크 → 저부하</div><div class="v" id="r-pl"></div><div class="h">MW</div></div>
+      </div>
+      <div class="note">GPU 전력의 시간 변화(그림). 1초에 동기화된 GPU가 함께 저부하 단계로 들어갑니다.</div>
+      <div class="chart" id="c-swing"></div>
+    </section>
+
+    <section class="card">
+      <h3>③ 계통 영향</h3>
+      <div class="tiles t3">
+        <div class="tile"><div class="k">ROCOF</div><div class="v" id="r-rocof"></div><div class="h" id="r-rocofh"></div></div>
+        <div class="tile"><div class="k">ROCOF 한계</div><div class="v" id="r-lim"></div><div class="h">Hz/s</div></div>
+        <div class="tile"><div class="k">한계 대비</div><div class="v" id="r-ratio"></div><div class="h">50% 이하 안전, 100% 이하 주의</div></div>
+      </div>
+      <div class="chart" id="c-meter"></div>
+      <div class="note" style="margin-top:14px">같은 ΔP 에서 계통 규모와 관성 H 를 바꾸면 ROCOF 가 어떻게 달라지는지(두 축 모두 로그 눈금). 점이 지금 설정입니다.</div>
+      <div class="legend" id="lg-sens"></div>
+      <div class="chart" id="c-sens"></div>
+    </section>
+
+    <section class="card">
+      <h3>④ 완화 <small>배터리 크기</small></h3>
+      <div class="tiles t3">
+        <div class="tile"><div class="k">필요 배터리 출력</div><div class="v" id="r-bp"></div><div class="h">max(0, ΔP − 허용ΔP), MW</div></div>
+        <div class="tile"><div class="k">필요 에너지</div><div class="v" id="r-be"></div><div class="h">출력 × 버티는 시간 ÷ 3600, MWh</div></div>
+        <div class="tile"><div class="k">Megapack 환산</div><div class="v" id="r-mp"></div><div class="h">에너지 ÷ 3.9 MWh, 대</div></div>
+      </div>
+      <p id="r-mit" style="margin:0"></p>
+      <p class="note" style="margin:8px 0 0">다른 완화책: GPU 전력 상한 걸기, 전력 변화를 부드럽게 하는 기능, 통신 단계에도 전력 바닥 유지, 예비력 확보.</p>
+    </section>
+  </div>
+</div>
+
+<h2>시나리오 비교 <small>지금 입력값과 두 기본 시나리오</small></h2>
+<div class="card scroll"><table id="cmp">
+  <thead><tr><th>시나리오</th><th class="n">저부하 비율</th><th class="n">전이시간(초)</th><th class="n">ΔP (MW)</th><th class="n">dP/dt (MW/s)</th><th class="n">ROCOF (Hz/s)</th><th>판정</th></tr></thead>
+  <tbody></tbody></table>
+  <p class="note" style="margin:8px 0 0">기본 시나리오 두 줄은 스윙 값만 기본값이고, 데이터센터, 계통, 완화 값은 지금 입력값을 씁니다.</p>
+</div>
+
+<h2>알아 두면 좋은 것</h2>
+<details><summary>ROCOF 가 무엇이고, 왜 위험한가?</summary>
+  <p>ROCOF(Rate of Change of Frequency)는 주파수가 흔들리는 속도입니다(Hz/s). 전력망은 발전과 소비가 같아야 60 Hz 를 지킵니다. GPU 전력이 갑자기 빠지면 순간 발전이 남아 주파수가 위로 튑니다. 이 변화가 빠를수록 위험합니다.</p>
+  <ul><li>발전기 보호계전기가 잘못 동작하면 발전기가 떨어져 나가고, 연쇄 정전으로 갈 수 있습니다.</li><li>전력망이 따라잡을 시간이 없습니다.</li></ul>
+  <p>같은 ΔP 라도 계통이 크고 관성이 크면 ROCOF 가 작아집니다. 계통 규모를 줄이거나 관성 H 를 낮추면 판정이 바뀝니다.</p>
+</details>
+<details><summary>ROCOF 한계는 어떤 값인가?</summary>
+  <p>계통 보호장치(주파수 계전기)가 "이 속도보다 빠르게 흔들리면 비정상"이라고 보고 차단하는 기준선입니다.</p>
+  <ul><li>나라, 계통, 설비마다 다릅니다(정책과 계전기 설정값).</li><li>흔히 0.5 Hz/s(보수적) 에서 1.0 Hz/s 안팎을 씁니다.</li><li>아일랜드처럼 관성이 낮은 계통은 1.0 Hz/s 까지 올린 예가 있습니다.</li></ul>
+  <p>판정: 한계의 50% 이하면 안전, 50~100% 면 주의, 넘으면 위험. 기본값 0.5 는 보수적 기준입니다.</p>
+</details>
+<details><summary>계통 규모에는 어떤 값을 넣나? (전압은 규모가 아님)</summary>
+  <p>연결 변전소 전압(154/345/765 kV)은 그 지점이 얼마나 튼튼한지 보여 주는 간접 지표일 뿐, 곧 계통 규모(MW)는 아닙니다.</p>
+  <ul><li><b>주파수와 ROCOF</b>(이 모델이 계산하는 것): 주파수는 전국이 한 덩어리로 움직이므로 전국 계통(약 70,000 MW)이 현실적입니다. 이때 100 MW 데이터센터는 0.1% 라서 거의 안전합니다.</li><li><b>국지 스트레스</b>(전압, 선로 혼잡, 약한 말단): 연결 모선의 단락용량을 대신 작게 넣어 일부러 스트레스를 줍니다. 345 kV 모선 약 15,000~30,000 MVA, 154 kV 말단 약 3,000~10,000 MVA.</li></ul>
+  <p>권장: 현실 영향은 전국 계통으로, "약한 지점이라면?"은 345 kV 나 154 kV 로 돌려 비교합니다. 위험은 보통 전국 주파수가 아니라 국지(말단, 혼잡)에서 나옵니다.</p>
+</details>
+<details><summary>관성 H 는 무엇인가? (계통의 무게감)</summary>
+  <p>발전기의 회전하는 터빈과 로터에 저장된 운동에너지의 양입니다. 단위는 초. H = 회전 운동에너지 ÷ 정격출력, 즉 "정격출력으로 몇 초를 버틸 회전에너지가 도는가"입니다.</p>
+  <p>부하가 갑자기 빠지면 이 회전체가 조금 빨라지며(주파수 상승) 충격을 흡수합니다. 무거울수록(H 가 클수록) 천천히 변해서 안전합니다.</p>
+  <ul><li>발전기 한 대는 2~9초, 전체 계통 평균은 4~6초입니다.</li><li>태양광, 풍력, 인버터 전원과 데이터센터 부하는 회전 질량이 없어 관성을 보태지 않습니다. 계통이 점점 가벼워져 같은 스윙에도 더 민감해집니다. 이것이 GPU 데이터센터 문제가 주목받는 까닭입니다.</li></ul>
+</details>
+<details><summary>배터리는 왜 필요하고, 숫자는 어떻게 나오나?</summary>
+  <p>스윙(ΔP)이 계통이 견딜 수 있는 양(허용 ΔP)보다 크면, 넘는 몫을 배터리가 순간 흡수해서 계통이 보는 출렁임을 줄입니다. xAI 가 Tesla Megapack 을 설치한 까닭이 이것입니다.</p>
+  <ul><li>허용 ΔP = 목표 ROCOF × 2H × 계통 규모 ÷ f0</li><li>필요 출력 = max(0, ΔP − 허용 ΔP)</li><li>필요 에너지 = 출력 × 버티는 시간 ÷ 3600</li></ul>
+  <p>ΔP 가 허용치보다 작으면 배터리는 0 입니다. 목표 ROCOF 를 낮추거나 스윙이 커지면 배터리가 늘어납니다.</p>
+</details>
+
+<h2>방법과 가정</h2>
+<div class="two">
+  <div class="card">
+    <h3>계산식</h3>
+<div class="formula">① IT = 수전 ÷ PUE,  냉각 = 수전 − IT
+   GPU = IT × 비중,  대수 = GPU ÷ 대당 피크
+② 저부하 = GPU × 저부하 비율
+   ΔP = (피크 − 저부하) × 동기화 비율
+   dP/dt = ΔP ÷ 전이시간
+③ ROCOF = (ΔP ÷ 계통 규모) × f0 ÷ (2H)
+④ 허용ΔP = 목표 ROCOF × 2H × 계통 규모 ÷ f0
+   배터리 = max(0, ΔP − 허용ΔP)</div>
+    <p class="note" style="margin:10px 0 0">퍼유닛 기준 근사: 엄밀히는 ΔP 의 기준이 계통 MVA 베이스이고 H 도 그 기준이어야 합니다. 1단계에서는 계통 규모(MW)를 MVA 베이스 대신 씁니다.</p>
+  </div>
+  <div class="card scroll">
+    <h3>GPU 프리셋 <small>공개 추정과 소문 기반</small></h3>
+    <table id="presets"><thead><tr><th>종류</th><th class="n">피크(kW)</th><th class="n">idle 비율</th><th>단위</th><th>비고</th></tr></thead><tbody></tbody></table>
+    <p class="note" style="margin:8px 0 0">B300, Vera Rubin 등의 전력값은 확정되지 않은 추정치입니다. idle 비율은 참고값이며, 계산은 왼쪽의 저부하 비율을 씁니다.</p>
+  </div>
+</div>
+
+<footer>
+  원본: 비공개 저장소 gpu-grid-power-sim (Python 계산 코어와 Streamlit 앱, 단위 테스트 포함, 설계 2026-06-23). 이 페이지는 같은 계산식을 브라우저에서 돌도록 옮긴 것입니다. 서버 없이 이 페이지 안에서만 계산하며, 입력값을 어디에도 보내지 않습니다.<br>
+  숫자는 공개 자료와 가정에 기반한 학습용 근사이며, 실제 계통 설계나 투자 판단의 근거가 아닙니다. 게시 2026-12-17 · <a href="../">작업물 모음</a>
+</footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+/* ── 계산 코어: 원본 src/gpu_grid 와 같은 식 ─────────────────────── */
+const PRESETS={
+  B300_gpu:{label:'NVIDIA B300 (대당)',peak_kw:1.4,idle:0.15,unit:'gpu',note:'Blackwell Ultra 추정 약 1.4 kW/GPU'},
+  GB300_rack:{label:'GB300 NVL72 (랙)',peak_kw:130,idle:0.20,unit:'rack',note:'NVL72 랙 약 120~140 kW 추정, 통신 단계 저부하 포함'},
+  VeraRubin_gpu:{label:'Vera Rubin (대당)',peak_kw:2.0,idle:0.15,unit:'gpu',note:'2026년 이후, 사양 미확정, 약 1.8~2.3 kW 추정'},
+  RubinUltra_rack:{label:'Rubin Ultra (랙)',peak_kw:600,idle:0.20,unit:'rack',note:'소문 기반 약 600 kW/랙, 불확실성 큼'}
+};
+const SWING_PRESET={sync_step:{sync:1.0,low:0.4,trans:0.5},job_halt:{sync:1.0,low:0.15,trans:0.2}};
+const MEGAPACK_MWH=3.9;
+function powerBudget(dc){
+  const spec=PRESETS[dc.gpu];const it=dc.intake/dc.pue,cool=dc.intake-it,gpu=it*dc.share;
+  return {intake:dc.intake,it,cool,gpu,count:gpu/(spec.peak_kw/1000),unit:spec.unit};
+}
+function swing(gpuMw,si){const pPeak=gpuMw,pLow=gpuMw*si.low,delta=(pPeak-pLow)*si.sync;return {delta,rate:delta/si.trans,pPeak,pLow};}
+function gridImpact(delta,gi){
+  const pu=Math.abs(delta)/gi.cap,rocof=pu*gi.f0/(2*gi.h),lim=gi.lim;
+  return {rocof,pu,verdict:rocof<=0.5*lim?'안전':(rocof<=lim?'주의':'위험')};
+}
+function battery(delta,gi,mi){
+  const allowed=mi.tgt*2*gi.h*gi.cap/gi.f0,power=Math.max(0,Math.abs(delta)-allowed),energy=power*mi.ride/3600;
+  return {power,energy,allowed,mp:energy?energy/MEGAPACK_MWH:0};
+}
+function run(dc,si,gi,mi){const b=powerBudget(dc),s=swing(b.gpu,si),g=gridImpact(s.delta,gi),bat=battery(s.delta,gi,mi);return {b,s,g,bat};}
+window.gpuGridCore={run,PRESETS,SWING_PRESET};
+
+/* ── 입력 ─────────────────────────────────────────────── */
+const $=id=>document.getElementById(id);
+const gsel=$('gpu');
+for(const k in PRESETS){const o=document.createElement('option');o.value=k;o.textContent=PRESETS[k].label;if(k==='GB300_rack')o.selected=true;gsel.appendChild(o);}
+const ptb=document.querySelector('#presets tbody');
+for(const k in PRESETS){const p=PRESETS[k];const tr=document.createElement('tr');tr.innerHTML=`<td>${p.label}</td><td class="n">${p.peak_kw}</td><td class="n">${p.idle.toFixed(2)}</td><td>${p.unit==='rack'?'랙':'GPU'}</td><td>${p.note}</td>`;ptb.appendChild(tr);}
+const DEF={};document.querySelectorAll('#f input,#f select').forEach(e=>{DEF[e.id||e.name+':'+e.value]=e.type==='radio'?e.checked:e.value;});
+const clamp=(v,lo,hi,d)=>{v=parseFloat(v);return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
+function read(){
+  const capP=$('capP').value,hP=$('hP').value;
+  $('capC').hidden=capP!=='custom';$('hC').hidden=hP!=='custom';
+  const dc={intake:+$('intake').value,pue:+$('pue').value,share:+$('share').value,gpu:gsel.value};
+  const si={scen:document.querySelector('input[name=scen]:checked').value,sync:+$('sync').value,low:+$('low').value,trans:+$('trans').value};
+  const gi={cap:capP==='custom'?clamp($('cap').value,100,200000,5000):+capP,h:hP==='custom'?+$('h').value:+hP,f0:+$('f0').value,lim:+$('lim').value};
+  const mi={tgt:+$('tgt').value,ride:clamp($('ride').value,1,3600,300)};
+  return {dc,si,gi,mi};
+}
+const pct=v=>Math.round(v*100)+'%';
+function outs(){
+  $('o-intake').textContent=$('intake').value;$('o-pue').textContent=(+$('pue').value).toFixed(2);
+  $('o-share').textContent=pct(+$('share').value);$('o-sync').textContent=pct(+$('sync').value);
+  $('o-low').textContent=pct(+$('low').value);$('o-trans').textContent=(+$('trans').value).toFixed(2)+'초';
+  $('o-h').textContent=(+$('h').value).toFixed(1)+'초';$('o-lim').textContent=(+$('lim').value).toFixed(1);$('o-tgt').textContent=(+$('tgt').value).toFixed(1);
+}
+document.querySelectorAll('input[name=scen]').forEach(r=>r.addEventListener('change',()=>{const p=SWING_PRESET[r.value];$('sync').value=p.sync;$('low').value=p.low;$('trans').value=p.trans;update();}));
+$('f').addEventListener('input',update);$('f').addEventListener('change',update);
+$('reset').addEventListener('click',()=>{document.querySelectorAll('#f input,#f select').forEach(e=>{if(e.type==='radio')e.checked=DEF[e.name+':'+e.value];else e.value=DEF[e.id];});update();});
+
+/* ── 그리기 도구 ───────────────────────────────────────── */
+const NS='http://www.w3.org/2000/svg';
+function svg(host,W,H){host.innerHTML='';const s=document.createElementNS(NS,'svg');s.setAttribute('viewBox',`0 0 ${W} ${H}`);host.appendChild(s);const tip=document.createElement('div');tip.className='tip';host.appendChild(tip);return {s,tip};}
+function el(p,t,a,txt){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e;}
+function showTip(host,tip,html,x,y){tip.innerHTML=html;tip.classList.add('on');const r=host.getBoundingClientRect(),w=tip.offsetWidth;let L=x+12;if(L+w>r.width)L=x-w-12;tip.style.left=Math.max(0,L)+'px';tip.style.top=Math.max(0,y-10)+'px';}
+function hideTip(tip){tip.classList.remove('on');}
+function svgPt(s,ev){const p=s.createSVGPoint();p.x=ev.clientX;p.y=ev.clientY;return p.matrixTransform(s.getScreenCTM().inverse());}
+const f1=v=>v.toLocaleString('ko-KR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const f3=v=>v.toFixed(3);
+const STAT={'안전':'good','주의':'warn','위험':'crit'};
+function statIcon(v){const c=STAT[v];
+  if(c==='good')return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="var(--good)"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  if(c==='warn')return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L23 21H1z" fill="var(--warn)"/><path d="M12 9v5" stroke="#0b0b0b" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="17.6" r="1.4" fill="#0b0b0b"/></svg>`;
+  return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 1h8l7 7v8l-7 7H8l-7-7V8z" fill="var(--crit)"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>`;}
+const pill=v=>`<span class="pill ${STAT[v]}">${v==='안전'?'✓':v==='주의'?'!':'✕'} ${v}</span>`;
+
+/* ① 가계부 막대 */
+function drawBudget(b){
+  const host=$('c-budget'),W=640,H=64,{s,tip}=svg(host,W,H);
+  const segs=[['GPU',b.gpu,'var(--s1)'],['기타 IT',b.it-b.gpu,'var(--s2)'],['냉각과 손실',b.cool,'var(--s3)']];
+  $('lg-budget').innerHTML=segs.map(([n,v,c])=>`<span><i style="background:${c}"></i>${n} ${f1(v)} MW</span>`).join('');
+  const x0=0,w=W,sc=w/b.intake;let x=x0;
+  segs.forEach(([n,v,c],i)=>{const sw=v*sc,gap=i<segs.length-1?2:0;
+    const r=el(s,'rect',{x:x,y:8,width:Math.max(0,sw-gap),height:30,fill:c,rx:i===0||i===segs.length-1?4:0});
+    const hit=el(s,'rect',{x:x,y:0,width:Math.max(0,sw),height:46,fill:'transparent'});
+    hit.addEventListener('mousemove',ev=>{const r2=host.getBoundingClientRect();showTip(host,tip,`${n}<br><b>${f1(v)} MW</b> (수전의 ${(v/b.intake*100).toFixed(1)}%)`,ev.clientX-r2.left,ev.clientY-r2.top);});
+    hit.addEventListener('mouseleave',()=>hideTip(tip));x+=sw;});
+  el(s,'text',{x:0,y:58},'0');el(s,'text',{x:W,y:58,'text-anchor':'end'},`수전 ${f1(b.intake)} MW`);
+}
+/* ② 전력 시간 그래프 */
+function drawSwing(sw,trans){
+  const host=$('c-swing'),W=640,H=240,m={l:52,r:14,t:26,b:34},{s,tip}=svg(host,W,H);
+  const T=1+trans+1.5,pk=sw.pPeak,end=pk-sw.delta,ymax=Math.max(pk*1.12,1);
+  const X=t=>m.l+t/T*(W-m.l-m.r),Y=p=>H-m.b-p/ymax*(H-m.t-m.b);
+  const step=ymax>200?50:ymax>80?20:ymax>40?10:5;
+  for(let p=0;p<=ymax;p+=step){el(s,'line',{x1:m.l,x2:W-m.r,y1:Y(p),y2:Y(p),stroke:p===0?'var(--axis)':'var(--grid)','stroke-width':1});el(s,'text',{x:m.l-8,y:Y(p)+4,'text-anchor':'end'},p);}
+  for(let t=0;t<=T+1e-9;t+=0.5){el(s,'text',{x:X(t),y:H-m.b+16,'text-anchor':'middle'},t.toFixed(1));}
+  el(s,'text',{x:(W+m.l)/2,y:H-2,'text-anchor':'middle'},'시간 (초)');
+  el(s,'text',{x:m.l-8,y:10,'text-anchor':'end'},'MW');
+  const P=t=>t<1?pk:(t<1+trans?pk-(t-1)/trans*sw.delta:end);
+  el(s,'path',{d:`M${X(0)},${Y(pk)} L${X(1)},${Y(pk)} L${X(1+trans)},${Y(end)} L${X(T)},${Y(end)}`,fill:'none',stroke:'var(--s1)','stroke-width':2,'stroke-linejoin':'round'});
+  // ΔP bracket
+  const bx=X(1+trans)+10;
+  el(s,'line',{x1:bx,x2:bx,y1:Y(pk),y2:Y(end),stroke:'var(--sub)','stroke-width':1});
+  el(s,'line',{x1:bx-4,x2:bx+4,y1:Y(pk),y2:Y(pk),stroke:'var(--sub)'});el(s,'line',{x1:bx-4,x2:bx+4,y1:Y(end),y2:Y(end),stroke:'var(--sub)'});
+  el(s,'text',{x:bx+8,y:(Y(pk)+Y(end))/2+4,style:'fill:var(--ink)'},`ΔP ${f1(sw.delta)} MW`);
+  el(s,'text',{x:(X(1)+X(1+trans))/2,y:Y(pk)-6,'text-anchor':'middle'},`전이 ${trans.toFixed(2)}초`);
+  const cross=el(s,'line',{y1:m.t,y2:H-m.b,stroke:'var(--axis)','stroke-width':1,visibility:'hidden'});
+  const dot=el(s,'circle',{r:5,fill:'var(--s1)',stroke:'var(--card)','stroke-width':2,visibility:'hidden'});
+  const hit=el(s,'rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent'});
+  hit.addEventListener('mousemove',ev=>{const pt=svgPt(s,ev);const t=Math.max(0,Math.min(T,(pt.x-m.l)/(W-m.l-m.r)*T));const p=P(t);
+    cross.setAttribute('x1',X(t));cross.setAttribute('x2',X(t));cross.setAttribute('visibility','visible');dot.setAttribute('cx',X(t));dot.setAttribute('cy',Y(p));dot.setAttribute('visibility','visible');
+    const r2=host.getBoundingClientRect();showTip(host,tip,`${t.toFixed(2)}초<br>GPU 전력 <b>${f1(p)} MW</b>`,ev.clientX-r2.left,ev.clientY-r2.top);});
+  hit.addEventListener('mouseleave',()=>{hideTip(tip);cross.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');});
+}
+/* ③ 한계 막대 */
+function drawMeter(g,lim){
+  const host=$('c-meter'),W=640,H=70,m={l:4,r:4},{s,tip}=svg(host,W,H);
+  const vmax=Math.max(lim*1.6,g.rocof*1.1),X=v=>m.l+Math.min(v,vmax)/vmax*(W-m.l-m.r);
+  const bands=[[0,0.5*lim,'var(--good-bg)','안전'],[0.5*lim,lim,'var(--warn-bg)','주의'],[lim,vmax,'var(--crit-bg)','위험']];
+  bands.forEach(([a,b,c,n],i)=>{el(s,'rect',{x:X(a)+(i?1:0),y:10,width:Math.max(0,X(b)-X(a)-(i?1:0)),height:22,fill:c});el(s,'text',{x:(X(a)+X(b))/2,y:25,'text-anchor':'middle'},n);});
+  [[0.5*lim,'50%'],[lim,'한계 '+lim.toFixed(1)]].forEach(([v,t])=>{el(s,'line',{x1:X(v),x2:X(v),y1:6,y2:36,stroke:'var(--axis)'});el(s,'text',{x:X(v),y:50,'text-anchor':'middle'},t);});
+  const mx=X(g.rocof);
+  el(s,'path',{d:`M${mx},40 l-6,10 h12 z`,fill:'var(--ink)'});
+  el(s,'line',{x1:mx,x2:mx,y1:6,y2:38,stroke:'var(--ink)','stroke-width':2});
+  el(s,'text',{x:Math.min(Math.max(mx,40),W-40),y:66,'text-anchor':'middle',style:'fill:var(--ink);font-weight:700'},`지금 ${f3(g.rocof)} Hz/s${g.rocof>vmax?' (그림 밖)':''}`);
+}
+/* ③ 민감도: 계통 규모 × 관성 */
+function drawSens(delta,gi){
+  const host=$('c-sens'),W=640,H=290,m={l:56,r:16,t:26,b:40},{s,tip}=svg(host,W,H);
+  const Hs=[[5,'H 5.0초 (전통)','var(--s1)'],[4,'H 4.0초 (혼합)','var(--s2)'],[2.5,'H 2.5초 (저관성)','var(--s3)']];
+  $('lg-sens').innerHTML=Hs.map(([h,n,c])=>`<span><i class="ln" style="background:${c}"></i>${n}</span>`).join('')+`<span><i class="ln" style="background:var(--crit)"></i>ROCOF 한계</span>`;
+  const c0=1000,c1=100000,R=(cap,h)=>Math.abs(delta)/cap*gi.f0/(2*h);
+  const vals=[R(c0,2.5),R(c1,5),gi.lim,R(gi.cap,gi.h)].filter(v=>v>0);
+  let y0=Math.pow(10,Math.floor(Math.log10(Math.min(...vals)))),y1=Math.pow(10,Math.ceil(Math.log10(Math.max(...vals))));if(y1<=y0)y1=y0*10;
+  const X=c=>m.l+(Math.log10(c)-Math.log10(c0))/(Math.log10(c1)-Math.log10(c0))*(W-m.l-m.r);
+  const Y=v=>H-m.b-(Math.log10(v)-Math.log10(y0))/(Math.log10(y1)-Math.log10(y0))*(H-m.t-m.b);
+  for(let e=Math.log10(y0);e<=Math.log10(y1)+1e-9;e++){const v=Math.pow(10,e);el(s,'line',{x1:m.l,x2:W-m.r,y1:Y(v),y2:Y(v),stroke:'var(--grid)'});el(s,'text',{x:m.l-8,y:Y(v)+4,'text-anchor':'end'},v>=1?v:v.toPrecision(1));}
+  [1000,2000,5000,10000,20000,50000,100000].forEach(c=>{el(s,'line',{x1:X(c),x2:X(c),y1:m.t,y2:H-m.b,stroke:'var(--grid)'});el(s,'text',{x:X(c),y:H-m.b+16,'text-anchor':'middle'},c>=1000?(c/1000)+'k':c);});
+  el(s,'line',{x1:m.l,x2:W-m.r,y1:H-m.b,y2:H-m.b,stroke:'var(--axis)'});
+  el(s,'text',{x:(W+m.l)/2,y:H-4,'text-anchor':'middle'},'계통 규모 (MW, 로그 눈금)');
+  el(s,'text',{x:m.l-8,y:10,'text-anchor':'end'},'Hz/s');
+  if(gi.lim>=y0&&gi.lim<=y1){el(s,'line',{x1:m.l,x2:W-m.r,y1:Y(gi.lim),y2:Y(gi.lim),stroke:'var(--crit)','stroke-width':1.5,'stroke-dasharray':'5 4'});}
+  Hs.forEach(([h,n,c])=>{el(s,'path',{d:`M${X(c0)},${Y(R(c0,h))} L${X(c1)},${Y(R(c1,h))}`,stroke:c,'stroke-width':2,fill:'none'});});
+  const inRange=gi.cap>=c0&&gi.cap<=c1;
+  if(inRange){el(s,'circle',{cx:X(gi.cap),cy:Y(R(gi.cap,gi.h)),r:6,fill:'var(--ink)',stroke:'var(--card)','stroke-width':2});}
+  const cross=el(s,'line',{y1:m.t,y2:H-m.b,stroke:'var(--axis)',visibility:'hidden'});
+  const dots=Hs.map(([h,n,c])=>el(s,'circle',{r:5,fill:c,stroke:'var(--card)','stroke-width':2,visibility:'hidden'}));
+  const hit=el(s,'rect',{x:m.l,y:m.t,width:W-m.l-m.r,height:H-m.t-m.b,fill:'transparent'});
+  hit.addEventListener('mousemove',ev=>{const pt=svgPt(s,ev);const fr=Math.max(0,Math.min(1,(pt.x-m.l)/(W-m.l-m.r)));const cap=Math.pow(10,Math.log10(c0)+fr*(Math.log10(c1)-Math.log10(c0)));
+    cross.setAttribute('x1',X(cap));cross.setAttribute('x2',X(cap));cross.setAttribute('visibility','visible');
+    let html=`계통 <b>${Math.round(cap).toLocaleString('ko-KR')} MW</b>`;
+    Hs.forEach(([h,n,c],i)=>{const v=R(cap,h);dots[i].setAttribute('cx',X(cap));dots[i].setAttribute('cy',Y(v));dots[i].setAttribute('visibility','visible');html+=`<br><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${c};margin-right:5px"></i>H ${h}초: <b>${f3(v)}</b> Hz/s`;});
+    const r2=host.getBoundingClientRect();showTip(host,tip,html,ev.clientX-r2.left,ev.clientY-r2.top);});
+  hit.addEventListener('mouseleave',()=>{hideTip(tip);cross.setAttribute('visibility','hidden');dots.forEach(d=>d.setAttribute('visibility','hidden'));});
+  if(!inRange)el(s,'text',{x:W-m.r,y:m.t+10,'text-anchor':'end'},`지금 계통 규모(${gi.cap.toLocaleString('ko-KR')} MW)는 그림 범위 밖`);
+}
+
+/* ── 갱신 ─────────────────────────────────────────────── */
+function update(){
+  outs();const {dc,si,gi,mi}=read();const r=run(dc,si,gi,mi),{b,s,g,bat}=r;
+  const st=STAT[g.verdict];
+  $('verdict').className='verdict '+st;
+  $('verdict').innerHTML=`${statIcon(g.verdict)}<div><b>판정: ${g.verdict}</b><div>ROCOF ${f3(g.rocof)} Hz/s, 한계 ${gi.lim.toFixed(2)} Hz/s 의 ${Math.round(g.rocof/gi.lim*100)}%. ΔP ${f1(s.delta)} MW 가 계통 ${gi.cap.toLocaleString('ko-KR')} MW (관성 ${gi.h.toFixed(1)}초)에 걸릴 때.</div></div>`;
+  $('r-it').textContent=f1(b.it);$('r-cool').textContent=f1(b.cool);$('r-gpu').textContent=f1(b.gpu);
+  $('r-unitk').textContent=b.unit==='rack'?'랙 수':'GPU 수';$('r-cnt').textContent=Math.round(b.count).toLocaleString('ko-KR');
+  $('r-dp').textContent=f1(s.delta)+' MW';$('r-dph').textContent=`(${f1(s.pPeak)} − ${f1(s.pLow)}) × ${pct(si.sync)}`;
+  $('r-rate').textContent=f1(s.rate);$('r-pl').textContent=`${f1(s.pPeak)} → ${f1(s.pLow)}`;
+  $('r-rocof').textContent=f3(g.rocof);$('r-rocofh').textContent=`(${f1(s.delta)} ÷ ${gi.cap.toLocaleString('ko-KR')}) × ${gi.f0} ÷ (2 × ${gi.h.toFixed(1)})`;
+  $('r-lim').textContent=gi.lim.toFixed(2);$('r-ratio').textContent=Math.round(g.rocof/gi.lim*100)+'%';
+  $('r-bp').textContent=f1(bat.power);$('r-be').textContent=f1(bat.energy);$('r-mp').textContent=f1(bat.mp);
+  $('r-mit').innerHTML=bat.power>0
+    ?`계통이 목표 ROCOF ${mi.tgt.toFixed(1)} Hz/s 안에서 스스로 받아 줄 수 있는 스윙(허용 ΔP)은 <b>${f1(bat.allowed)} MW</b> 입니다. 스윙 ${f1(s.delta)} MW 가운데 넘는 <b>${f1(bat.power)} MW</b> 를 배터리가 ${Math.round(mi.ride)}초 동안 받아 줘야 합니다.`
+    :`계통이 목표 ROCOF ${mi.tgt.toFixed(1)} Hz/s 안에서 받아 줄 수 있는 스윙(허용 ΔP)은 <b>${f1(bat.allowed)} MW</b> 로, 지금 스윙 ${f1(s.delta)} MW 보다 큽니다. 배터리가 필요 없습니다.`;
+  drawBudget(b);drawSwing(s,si.trans);drawMeter(g,gi.lim);drawSens(s.delta,gi);
+  const tb=document.querySelector('#cmp tbody');tb.innerHTML='';
+  const rows=[['지금 입력값',si,r,true]];
+  ['sync_step','job_halt'].forEach(n=>{const p=SWING_PRESET[n];const sp={scen:n,sync:p.sync,low:p.low,trans:p.trans};rows.push([n==='sync_step'?'동기화 스텝 (기본)':'급정지, 최악 (기본)',sp,run(dc,sp,gi,mi),false]);});
+  rows.forEach(([n,sp,rr,me])=>{const tr=document.createElement('tr');if(me)tr.className='me';
+    tr.innerHTML=`<td>${me?'▶ ':''}${n}</td><td class="n">${pct(sp.low)}</td><td class="n">${sp.trans.toFixed(2)}</td><td class="n">${f1(rr.s.delta)}</td><td class="n">${f1(rr.s.rate)}</td><td class="n">${f3(rr.g.rocof)}</td><td>${pill(rr.g.verdict)}</td>`;tb.appendChild(tr);});
+}
+update();
+let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(update,150);});
+})();
+</script>
+</body>
+</html>
