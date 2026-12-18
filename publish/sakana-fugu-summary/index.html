@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sakana Fugu Max v2 요약</title>
+<meta name="claude:search" content="Sakana AI의 Fugu Max v2 지휘 모델과 오픈소스 코딩 에이전트 Sakana Code를 다룬 스레드 글의 한국어 요약 노트입니다. 벤치마크 수치, 하네스 전략, 데이터와 가격 정책을 정리하고 LLM 라우터 프로젝트에 줄 시사점을 덧붙였습니다. 신문 그래픽 스타일의 한 페이지 문서입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--card:light-dark(#fff4f0,#271d19);--ink:light-dark(#1a1817,#f3e9e4);--mute:light-dark(#5c4f4a,#b9aaa3);--teal:light-dark(#0d7680,#4fb3bc);--cl:light-dark(#990f3d,#e0567f);--line:light-dark(#e9c3b8,#3d2e28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.65 "Libre Franklin","Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:clamp(30px,5vw,50px);line-height:1.1;font-weight:800;margin:0 0 14px;max-width:22ch}
+h2{font-size:24px;line-height:1.25;margin:44px 0 12px;font-weight:800}
+p,li{max-width:70ch}
+.lede{font-size:19px;color:var(--ink);max-width:62ch}
+.src{font-size:13.5px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:32px;align-items:start}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.chart{background:var(--card);border-radius:6px;padding:20px}
+.chart h3{margin:0 0 4px;font-size:17px}
+.chart .sub{font-size:13.5px;color:var(--mute);margin:0 0 14px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:10px;align-items:center;margin:9px 0;font-size:14.5px}
+.bar{height:26px;border-radius:2px;background:var(--line);position:relative}
+.bar i{display:block;height:100%;background:var(--mute);border-radius:2px}
+.bar.f i{background:var(--cl)}
+.bar b{position:absolute;left:8px;top:2px;font-size:13.5px;font-weight:600;color:#fff}
+.bar.light b{color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px;margin:28px 0 0;background:var(--line)}
+.kpis div{background:var(--bg);padding:14px 16px}
+.kpis strong{display:block;font-size:30px;line-height:1.1;color:var(--teal);font-weight:800}
+.kpis span{font-size:14px;color:var(--mute)}
+.nav{display:flex;gap:18px;overflow-x:auto;padding:12px 0;border-block:1px solid var(--line);margin:32px 0 0;font-size:14.5px}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600}
+.nav a:hover{color:var(--cl)}
+@media(min-width:900px){.nav{position:sticky;top:0;background:var(--bg);z-index:2}}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:28px}
+ul{padding-left:1.2em}li{margin:6px 0}
+.take{background:var(--teal);color:#fff;margin:48px -20px 0;padding:32px 20px}
+.take h2{margin-top:0}
+.take .cols>div{border-top:3px solid #fff;padding-top:12px}
+.take h3{margin:0 0 6px;font-size:18px}
+.take p{margin:0}
+.warn{font-size:14px;color:var(--mute);border-left:3px solid var(--cl);padding-left:12px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mute)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+pre,.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+a{color:var(--teal)}
+:focus-visible{outline:2px solid var(--cl);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+<p class="src">출처: Threads, choi.openai의 10개짜리 연재 글 (2026년 12월 중순). Jay가 공유한 캡처 2장을 바탕으로 정리. 원문 링크는 열리지 않아 캡처만 참고했습니다.</p>
+<h1>Sakana Fugu Max v2는 "어떤 모델을 언제 부를지"를 파는 라우터다</h1>
+<div class="top">
+<div>
+<p class="lede">Sakana AI가 오픈소스 코딩 에이전트 <b>Sakana Code</b>와 지휘(오케스트레이션) 모델 <b>Fugu Max v2</b>를 함께 공개했습니다. Fugu는 자기 모델 하나 대신 오픈 모델, 타사 폐쇄형 모델, 자체 모델을 작업 단계마다 골라 쓰고, 그 지휘 능력을 실제 사용 기록으로 학습합니다. 입력 100만 토큰당 1달러라는 가격에 일본 커뮤니티 반응이 컸습니다.</p>
+<p>우리 라우터 프로젝트에 바로 가져올 점은 세 가지입니다. 실행 결과 로그로 라우팅을 학습하기, 성능 다음 단계에서 비용을 명시적으로 보상하기, 공급자 장애 시 다른 모델로 넘기기입니다. <a href="#takeaways">시사점 보기</a></p>
+</div>
+<div class="chart" role="img" aria-label="DeepSWE 정답률과 과제당 비용 비교">
+<h3>DeepSWE: 더 싸게, 더 높게</h3>
+<p class="sub">mini-swe-agent 동일 조건, 3회 평균. 막대는 정답률, 오른쪽은 과제당 비용</p>
+<div id="bars"></div>
+</div>
+</div>
+<div class="kpis">
+<div><strong>85.0%</strong><span>DeepSWE 정답률, 과제당 $0.56</span></div>
+<div><strong>72.2%</strong><span>Terminal-Bench 4.0 (Kimi K3.1 Pro 68.8% 앞섬)</span></div>
+<div><strong>1/10</strong><span>GPT-6.2 Astra 등 대비 최대 비용</span></div>
+<div><strong>$1 / $4.5</strong><span>입력/출력 100만 토큰 (9월 v1은 $2 / $6)</span></div>
+</div>
+
+<nav class="nav scroll" aria-label="섹션">
+<a href="#what">무엇이 나왔나</a><a href="#bench">성능과 비용</a><a href="#harness">하네스가 핵심</a><a href="#moat">해자와 데이터</a><a href="#market">시장과 가격</a><a href="#takeaways">라우터 시사점</a>
+</nav>
+
+<h2 id="what">Sakana Code는 무료 하네스, 돈은 모델 사용량에서 번다</h2>
+<div class="cols">
+<ul>
+<li>Sakana Code는 macOS 데스크톱 앱과 macOS·Linux용 CLI로 나왔고, 핵심 엔진과 CLI는 <b>Apache 2.0</b>으로 GitHub에 공개됐습니다.</li>
+<li>코드를 고치기 전에 바뀔 내용을 먼저 보여 주고, 명령은 사용자 허락 뒤에 실행합니다.</li>
+<li>문서, 스프레드시트, 데이터셋을 출처가 달린 보고서와 차트로 정리하고, Google Drive도 고른 파일만 엽니다.</li>
+</ul>
+<ul>
+<li>앱과 CLI는 무료이고 모델 사용분만 과금합니다. 기본 모델은 Fugu Max v2입니다.</li>
+<li>일본어·업무용 모델 <b>Namazu</b>도 고를 수 있습니다.</li>
+<li>Sakana는 사내 코딩, 문서 작성, 연구에 이미 이 도구를 쓰고 있다고 밝혔습니다.</li>
+</ul>
+</div>
+
+<h2 id="bench">같은 에이전트에 넣고 재도 Fugu가 더 싸고 높다</h2>
+<p>성능표는 모든 모델을 같은 기본 에이전트(mini-swe-agent)에 넣고 세 번씩 돌린 평균입니다.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>시험</th><th>Fugu Max v2</th><th>비교 대상</th></tr></thead>
+<tbody>
+<tr><td>DeepSWE (실제 SW 개발 과제)</td><td class="n">85.0%, $0.56/과제</td><td>Gemini 4 Carbon 79.6% ($6.15), Claude Opus 5.5 70.5% ($7.76)</td></tr>
+<tr><td>Terminal-Bench 4.0</td><td class="n">72.2%</td><td>Kimi K3.1 Pro 68.8% ($3.90)</td></tr>
+<tr><td>SWE-Atlas-QnA (코드 이해)</td><td class="n">1위</td><td>위 세 시험에서 GPT-6.2 Astra, Gemini 4 Neon, Claude Fable 5.2를 최대 1/10 비용으로 앞섰다는 설명</td></tr>
+<tr><td>AutomationBench (업무 자동화)</td><td class="n">1위와 1점 차</td><td>1위 Gemini 4 Neon 대비 1/6 비용</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="harness">같은 모델도 하네스에 따라 점수와 비용이 같이 움직인다</h2>
+<p>하네스는 모델이 맥락을 관리하고 도구를 부르며 여러 단계를 이어 가도록 감싸는 실행 틀입니다. 5개 벤치마크 1,120개 과제를 3,112번 돌린 비교 결과입니다.</p>
+<div class="chart">
+<h3>하네스별 평균 정답률 (모델: Fugu Max v2)</h3>
+<div id="harnessBars"></div>
+<p class="sub" style="margin-top:12px">Sakana Code는 과제당 $0.57로 Codex의 $0.59보다 쌌고, 추론 강도를 high로 낮추면 72.1%를 $0.33에 내 가장 싼 조합이 됐습니다. 모델을 GPT-6.2 Sol로 바꿔도 Sakana Code 65.7%로 Codex 64.8%를 앞섰습니다.</p>
+</div>
+<div class="cols" style="margin-top:20px">
+<div>
+<p><b>Fugu에 맞춰 짠 하네스.</b> 시스템 지시문, 도구를 보여 주는 방식, 출력 처리까지 Fugu가 여러 에이전트를 지휘하는 방식에 맞췄습니다. 하네스가 작업을 쪼개 설명하면 Fugu Max가 그 구조를 보고 단계마다 알맞은 모델을 골라 맡깁니다.</p>
+</div>
+<div>
+<p><b>통째로 갈아 끼울 수 있다.</b> 제어 루프, 도구 모음, 미들웨어, UI가 모두 플러그인이고, 시스템 프롬프트도 설정 화면에서 고칠 수 있습니다. WebAssembly 미들웨어도 하네스 안에서 돌릴 수 있고, 권한은 읽기 전용, 작업 폴더 쓰기, 컴퓨터 전체 접근 중 사용자가 고릅니다.</p>
+</div>
+</div>
+<p><b>업계 흐름.</b> OpenAI는 GPT를 Codex에, Anthropic은 Claude를 Claude Code에 맞췄고, 알리바바는 Qwen4-Max를 Qoder와 함께 출력 100만 토큰당 $4.5에 냈습니다. Microsoft는 GitHub Copilot용 MAI Code 2.1을 GPT-6.2 Astra의 1/10 비용으로 냈습니다. Sakana도 같은 흐름이지만 하네스 안에 자기 모델 하나만 넣지 않아, Sakana Code는 특정 회사 모델에 묶이지 않는 하네스가 됩니다.</p>
+<p><b>왜 직접 만들었나.</b> 6월 Fugu 출시 뒤 개발자들이 Codex와 Claude Code 안에 Fugu를 넣어 썼지만, 모델 실력을 끝까지 끌어내는 건 하네스라는 판단입니다. 하네스를 오픈소스로 열고, 하네스 실행 결과로 모델을 고치고, 고친 모델이 다시 하네스를 고치는 고리를 만들겠다고 했고, 이를 재귀적 자기개선(RSI)의 출발점으로 소개했습니다. 10월 UC버클리와 낸 MASS 연구(270억 파라미터 모델이 자기 에이전트 팀의 가장 잘된 작업 기록으로 재학습)도 같은 방향입니다.</p>
+
+<h2 id="moat">해자는 사용 기록으로 쌓이는 지휘 능력이다</h2>
+<div class="cols">
+<ul>
+<li>Fugu Max v2는 여러 에이전트 하네스에서 나온 <b>실제 사용 데이터</b>로 학습했습니다.</li>
+<li>학습은 단계별입니다. 처음엔 성능만 끌어올리고, 이후 <b>비용까지 아끼는 지휘 방식에 보상</b>을 줬습니다.</li>
+<li>API 약관상 Sakana Code의 입력과 출력은 기본으로 모델 학습에 쓰일 수 있고, 설정(Settings → General → Data)에서 끌 수 있습니다.</li>
+</ul>
+<ul>
+<li>하네스를 무료로 많이 쓸수록 Fugu가 배울 작업 기록도 늘어나는 구조입니다.</li>
+<li>특정 업체에 장애가 나면 <b>답을 만드는 도중에도 다른 모델로 넘어가</b> 한 회사 모델에 기대지 않습니다.</li>
+<li>특정 업체나 모델을 지휘 대상에서 빼는 기능이 있어 데이터·보안 규정이 까다로운 기업도 쓸 수 있습니다.</li>
+</ul>
+</div>
+
+<h2 id="market">노리는 틈새는 비용을 아끼며 여러 모델을 함께 쓰는 팀</h2>
+<ul>
+<li>일본 커뮤니티에선 Claude Code, Codex, Gemini를 오가며 모델을 고르고 역할을 나누던 일을 Fugu에 통째로 맡길 수 있어 좋다는 반응이 나왔습니다.</li>
+<li>Apache 2.0이라 법무 검토 부담 없이 자사 서비스에 넣을 수 있다는 반응도 있었습니다.</li>
+<li>일본어 모델 Namazu는 3월 Sakana Chat부터 일본 업무 시장을 겨냥해 왔습니다.</li>
+<li>가격은 9월 v1의 입력 $2, 출력 $6에서 석 달 만에 $1, $4.5로 내려갔습니다.</li>
+<li>현재 macOS와 Linux만 지원해 Windows 버전을 기다리는 사용자가 많고, 1월 31일까지 $10 크레딧을 선착순으로 줍니다.</li>
+<li>댓글에서 소개된 국내 사례: Motif-3 모델에 특화한 하네스 <a href="https://github.com/TaewoooPark/Motifcode">Motifcode</a>.</li>
+</ul>
+<p class="warn">캡처 해상도가 낮아 그래프 안의 작은 숫자(하네스별 시작점, 개별 막대 값)는 읽지 않았습니다. 본문 수치는 글 본문에서 옮겼습니다.</p>
+</main>
+
+<section class="take" id="takeaways">
+<main style="padding:0">
+<h2>우리 LLM 라우터에 가져올 것</h2>
+<div class="cols">
+<div><h3>1. 결과 로그로 라우팅 학습</h3><p>요청마다 고른 모델, 성공 여부, 비용, 지연을 남기고 이 기록으로 라우터를 주기적으로 재학습합니다. Fugu의 해자가 바로 이 기록입니다.</p></div>
+<div><h3>2. 비용 보상은 두 번째 단계로</h3><p>먼저 정확도 기준을 맞춘 뒤, 같은 정확도에서 더 싼 선택에 보상을 주는 단계를 따로 둡니다. RouterArena에서 약한 비용 점수를 올리는 방향과도 맞습니다.</p></div>
+<div><h3>3. 장애 시 즉시 다른 모델로</h3><p>공급자 오류나 시간 초과 때 다음 후보 모델로 넘기는 failover와, 특정 공급자를 빼는 허용 목록을 라우터 기본 기능으로 넣습니다.</p></div>
+<div><h3>4. 하네스와 함께 평가</h3><p>같은 모델도 감싸는 틀에 따라 점수와 비용이 같이 바뀝니다. 라우터 성능을 잴 때 실행 환경을 고정해 비교합니다.</p></div>
+</div>
+</main>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const deep=[["Fugu Max v2",85.0,"$0.56",1],["Gemini 4 Carbon",79.6,"$6.15",0],["Claude Opus 5.5",70.5,"$7.76",0]];
+document.getElementById('bars').innerHTML=deep.map(([n,v,c,f])=>`<div class="row"><span>${esc(n)}</span><div style="display:flex;gap:8px;align-items:center"><div class="bar${f?' f':''}" style="flex:1"><i style="width:${v}%"></i><b>${v}%</b></div><span style="width:3.6em;text-align:right;font-size:13.5px">${esc(c)}</span></div></div>`).join('');
+const h=[["Sakana Code",75.4,1],["Pi",73.4,0],["Codex",72.5,0]];
+const lo=60,hi=80;
+document.getElementById('harnessBars').innerHTML=h.map(([n,v,f])=>`<div class="row"><span>${esc(n)}</span><div class="bar${f?' f':''}"><i style="width:${(v-lo)/(hi-lo)*100}%"></i><b>${v}%</b></div></div>`).join('')+'<p class="sub" style="margin:4px 0 0">막대 시작점은 60%</p>';
+}
+</script>
+</body>
+</html>
